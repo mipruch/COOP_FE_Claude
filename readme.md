@@ -1,4 +1,51 @@
-5 Syntéza zjištění a definice problému 
+# Co je COOP?
+
+Coop je distribuovaný media server do displejů, projektorů a dalších zařízení.
+
+3 Prostředí nasazení a případy použití
+Prostředí, ve kterých výsledný systém může být nasazen, se mohou výrazně lišit rozsahem, technickou složitostí i způsobem obsluhy. Zatímco v jednodušším případě může jít o jeden displej s opakovaným přehráváním několika videí, rozsáhlejší instalace mohou zahrnovat více místností, desítky zobrazovacích zařízení a synchronizované přehrávání obsahu na několika projektorech současně.
+Rozmanitost prostředí klade na uživatelské rozhraní rozdílné požadavky. Systém musí umožňovat jak prvotní konfiguraci instalace a přípravu složitějších přehrávacích scénářů, tak každodenní správu obsahu a rychlé řešení provozních situací. Návrh proto vychází z několika reprezentativních prostředí nasazení a z potřeb uživatelů, kteří s audiovizuálními instalacemi pracují v různých fázích jejich životního cyklu. Kapitola odpovídá dílčímu úkolu 1 zadání (DU1).
+3.1 COOP, prostředí nasazení a technologické požadavky
+3.1.1 Systém COOP
+Technologie COOP místo jednoho výkonného centrálního serveru využívá menší počítače připojené přímo k jednotlivým zobrazovacím zařízením. Uživatel proto nepracuje s jedním výstupem, ale s množinou přehrávačů, které musí přiřadit k fyzickým výstupům, uspořádat do celků a případně synchronizovat.
+3.1.2 Charakteristika prostředí
+Galerijní a výstavní instalace využívají audiovizuální technologie k prezentaci uměleckých děl, informačního obsahu i prostorových projekcí. Videoobsah se může zobrazovat na samostatných displejích, projekčních plochách nebo soustavách několika projektorů, které společně vytvářejí jeden obraz. V některých instalacích je obraz doplněn prostorovým zvukem a přehrávání jednotlivých médií musí být vzájemně synchronizováno.
+Významnou roli hraje také rozdělení odpovědností mezi jednotlivé uživatele. Technická příprava instalace může být v kompetenci integrátora, zatímco následnou výměnu obsahu může provádět kurátor, umělec nebo provozní obsluha. Technik pak může potřebovat především přehled o stavu zařízení a možnost rychle reagovat na vzniklé problémy. Uživatelské rozhraní by proto mělo podporovat různé pracovní úkoly, aniž by všichni uživatelé museli rozumět celé technické infrastruktuře.
+Pro účely této práce jsou vymezeny tři základní typy instalací:
+
+1. Základní instalace
+   Nejjednodušším prostředím je instalace tvořená jedním projektorem nebo displejem. Uživatel potřebuje do systému nahrát několik videosouborů, uspořádat je do požadovaného pořadí a určit způsob jejich přehrávání. Obsah může být například přehráván postupně na časové ose nebo opakovaně ve smyčce.
+   Hlavním požadavkem tohoto scénáře je jednoduchost správy. Uživatel by měl být schopen připravit přehrávání bez nutnosti konfigurovat další zařízení nebo se zabývat složitou strukturou instalace. Rozhraní by mělo poskytovat jasný přehled o nahraných médiích, jejich pořadí a aktuálním nastavení přehrávání. Tento scénář zároveň představuje základní úroveň funkcionality, kterou lze dále rozšiřovat pro složitější instalace.
+2. Překrývaná (blendovaná) projekce
+   Druhým prostředím je projekční instalace, ve které několik projektorů vytváří společný obraz na rozsáhlé projekční ploše. Typickým příkladem je panoramatická projekce, při níž jednotlivé projektory zobrazují různé části jednoho širokoúhlého videa. Obrazové výstupy jsou vzájemně překryty a spojeny pomocí projekčního prolínání (projection blending), aby vznikl vizuálně souvislý celek. Instalaci může doplňovat vícekanálový nebo prostorový zvuk.
+   V tomto prostředí nestačí obsah pouze přiřadit k jednotlivým projektorům. Je potřeba chápat celou soustavu jako jeden funkční celek a zajistit odpovídající koordinaci přehrávání. Uživatel musí být schopen určit, která zařízení tvoří společnou projekci, přiřadit jim odpovídající obsah a připravit jeho synchronizované přehrávání. Zároveň musí být zachována možnost spravovat jednotlivé výstupy tam, kde je to pro provoz instalace potřeba.
+   Z hlediska návrhu rozhraní je klíčové, aby uživatel dokázal rozlišit jednotlivá fyzická zařízení od logického celku, který společně vytvářejí. Při práci se synchronizovaným obsahem je totiž nutné omezit riziko, že bude obsah omylem přiřazen nesprávnému výstupu nebo že jednotlivé části instalace nebudou odpovídat zamýšlenému uspořádání.
+3. Instalace o více místnostech
+   Třetí scénář představuje výstavní prostor složený z několika místností, přičemž každá může obsahovat jeden nebo více displejů či projektorů. Jednotlivé místnosti mohou prezentovat samostatná díla nebo tvořit části jedné tematické expozice. Rozsah instalace se tak neodvíjí pouze od počtu zařízení, ale také od jejich vzájemných vazeb a požadovaného způsobu přehrávání.
+   Způsob správy obsahu se může mezi jednotlivými místnostmi lišit. V jedné místnosti může být potřeba synchronizovat několik zobrazovacích výstupů, zatímco v jiné může každé zařízení samostatně přehrávat vlastní video ve smyčce. Systém proto musí podporovat kombinaci nezávislých přehrávačů a skupin zařízení, jejichž obsah je vzájemně koordinován.
+   S rostoucím počtem místností a zařízení nabývá na významu přehledná organizace instalace. Uživatel potřebuje rychle zjistit, do které místnosti konkrétní zařízení patří, jaký obsah přehrává a zda je součástí synchronizované skupiny. Zároveň musí být možné upravit obsah v jedné části instalace, aniž by tím došlo k nechtěnému ovlivnění ostatních částí.
+   3.1.3 Provozní požadavky
+   Rozmanitost prostředí nasazení se promítá do požadavků na funkčnost i způsob ovládání systému. Navrhované rozhraní musí umožňovat práci s jednotlivými zařízeními, jejich seskupování a přiřazování obsahu. Současně musí zohlednit rozdíly mezi nezávislým přehráváním a synchronizovanou prezentací, při níž spolu jednotlivé výstupy tvoří jeden celek.
+   Z pohledu správy zařízení je podstatné, aby uživatel dokázal rozpoznat jednotlivé prvky instalace a získal dostatečné informace o jejich stavu. V rozsáhlejším prostředí musí rozhraní podporovat rychlou orientaci mezi místnostmi, zařízeními
+   Významným omezením je samotný provoz výstav. Instalace může být přístupná návštěvníkům a případné změny obsahu nebo konfigurace proto musí být prováděny s ohledem na kontinuitu prezentace. Uživatelé navíc nemusí mít během provozu dostatek času na složité technické úkony.
+
+Tabulka 3: Přehled případů užití
+ID Název případu užití Primární aktér
+UC1 Nahrání videosouboru do systému Umělec, kurátor nebo obsluha
+UC2 Vyhledání a výběr existujícího obsahu Umělec, kurátor nebo obsluha
+UC3 Přiřazení obsahu k zobrazovacímu zařízení Umělec, kurátor nebo obsluha
+UC4 Vytvoření a úprava pořadí přehrávaného obsahu Umělec, kurátor nebo obsluha
+UC5 Výměna nebo aktualizace existujícího videosouboru Umělec, kurátor nebo obsluha
+UC6 Vytvoření skupiny zařízení pro společnou projekci Integrátor
+UC7 Nastavení synchronizovaného přehrávání na více výstupech Integrátor
+UC8 Organizace zařízení podle místností a skupin Integrátor
+UC9 Kontrola stavu zařízení a identifikace problému Technik
+UC10 Vyhledání konkrétního zařízení a kontrola jeho konfigurace Technik
+
+Toto jsou scénáře, na kterých bude aplikace testována. Toto je priotita – nic jinýho není důležitý.
+
+### 5 Syntéza zjištění a definice problému
+
 Předchozí kapitola se zabývala rozborem současných media serverů a praktickými zkušenostmi uživatelů. Srovnávací analýza ukázala, jak stávající řešení zvládají jednotlivé úkoly a kde narážejí na limity, zatímco hloubkové rozhovory poskytly detailnější pohled na skutečné pracovní postupy. Cílem této kapitoly je tyto dva zdroje propojit, najít společné problematické oblasti a převést je do konkrétních požadavků na navrhované uživatelské rozhraní.
 Syntéza se nesoustředí na prosté opakování výsledků předchozí kapitoly, ale na jejich vzájemné souvislosti. Důležité je především to, že řada nedostatků zjištěných při analýze softwaru se potvrdila i v praktických zkušenostech respondentů. Rozhovory navíc některé problémy rozšířily o konkrétní provozní aspekty typické pro distribuovanou architekturu – například o vzdálenou diagnostiku.
 Kapitola nejprve popisuje dva pracovní postupy, ze kterých se práce s distribuovaným media serverem skládá, a bolestivá místa, na která uživatelé v jejich průběhu narážejí. Na tomto základě vymezuje šest hlavních problémových oblastí, které by měl návrh rozhraní řešit: správa mediálního obsahu a jeho aktualizace, bezpečné oddělení fáze přípravy od živého provozu, prostorová orientace při konfiguraci zařízení, centrální dohled a diagnostika, přizpůsobení rozhraní různým typům pracovních činností a efektivita práce pod časovým tlakem. Z nich jsou odvozeny návrhové principy a prioritizace funkcí pro navrhované rozhraní.
@@ -22,21 +69,21 @@ Oba pracovní toky tak kladou na stejné prostředí odlišné nároky. Přípra
 5.1.3 Bolestivá místa
 Nejzávažnější překážky identifikované v obou pracovních postupech shrnuje následující tabulka, která propojuje praktické obtíže respondentů s definovanými případy užití.
 Tabulka 8: Přehled klíčových bolestivých míst identifikovaných z rozhovorů (vlastní zpracování)
-ID	Bolestivé místo	Vazba na UC
-BM1	Ruční posouvání časové osy při výměně videa za jinak dlouhou verzi	UC4, UC5
-BM2	Chaos ve verzích souborů	UC1, UC2, UC5
-BM3	Neřízená fronta distribuce bez odhadu času	UC1
-BM4	Nutnost externího transkódování	UC1
-BM5	Nemožnost bezpečně upravovat a kontrolovat obsah v odděleném náhledu během běžícího výstupu	UC3, UC4
-BM6	Tichá selhání a obecné chybové hlášky bez uvedení příčiny a konkrétního postiženého zařízení	UC9, UC10
-BM7	Chybějící vzdálený dohled a vzdálený restart	UC9, UC10
-BM8	Obtížná orientace ve větším počtu zařízení bez prostorové vizualizace (2D půdorys / 3D prostor)	UC6, UC8, UC10
-BM9	Absence hromadných úprav	UC8
-BM10	Ztráta kontextu v rozdělených krocích konfigurace	UC6, UC7
-BM11	Riziko neuložení změn pod časovým tlakem	UC4, UC5
-BM12	Chronický stres z dlouhodobého bezobslužného provozu a absence maximální stability / záložního plánu	UC9, UC10
+ID Bolestivé místo Vazba na UC
+BM1 Ruční posouvání časové osy při výměně videa za jinak dlouhou verzi UC4, UC5
+BM2 Chaos ve verzích souborů UC1, UC2, UC5
+BM3 Neřízená fronta distribuce bez odhadu času UC1
+BM4 Nutnost externího transkódování UC1
+BM5 Nemožnost bezpečně upravovat a kontrolovat obsah v odděleném náhledu během běžícího výstupu UC3, UC4
+BM6 Tichá selhání a obecné chybové hlášky bez uvedení příčiny a konkrétního postiženého zařízení UC9, UC10
+BM7 Chybějící vzdálený dohled a vzdálený restart UC9, UC10
+BM8 Obtížná orientace ve větším počtu zařízení bez prostorové vizualizace (2D půdorys / 3D prostor) UC6, UC8, UC10
+BM9 Absence hromadných úprav UC8
+BM10 Ztráta kontextu v rozdělených krocích konfigurace UC6, UC7
+BM11 Riziko neuložení změn pod časovým tlakem UC4, UC5
+BM12 Chronický stres z dlouhodobého bezobslužného provozu a absence maximální stability / záložního plánu UC9, UC10
 
-Závěry tematické analýzy spolu s popsanými pracovními postupy a bolestivými místy tvoří odpověď na VO2. Zjištění z rozhovorů potvrzují a prohlubují výsledky srovnávací analýzy, ale zároveň odhalují provozní potřeby specifické pro distribuovanou architekturu systému COOP. 
+Závěry tematické analýzy spolu s popsanými pracovními postupy a bolestivými místy tvoří odpověď na VO2. Zjištění z rozhovorů potvrzují a prohlubují výsledky srovnávací analýzy, ale zároveň odhalují provozní potřeby specifické pro distribuovanou architekturu systému COOP.
 5.2 Syntéza hlavních UX problémů
 Na základě propojení srovnávací analýzy a hloubkových rozhovorů autor identifikoval šest hlavních problémových oblastí. Ty nepředstavují pouze nedostatky jednotlivých funkcí, ale především problémy ve způsobu, jakým uživatelské rozhraní zprostředkovává vztahy mezi obsahem, zařízeními a provozem celé instalace.
 Problémové oblasti navazují na šest témat tematické analýzy. Na rozdíl od nich však propojují zjištění z rozhovorů s výsledky srovnávací analýzy a odkazují na konkrétní bolestivá místa z Tabulky 8, ze kterých následně vychází návrh.
@@ -81,53 +128,54 @@ Výsledky obou částí analýzy ukazují, že hlavním problémem není nedosta
 Pro navrhované rozhraní COOP je proto klíčové vytvořit jednotné pracovní prostředí, které propojí správu obsahu, konfiguraci zařízení a kontrolu přehrávání. Současně musí umožňovat přizpůsobení pracovní plochy aktuálnímu úkolu a poskytovat dostatečnou zpětnou vazbu o stavu systému, zejména během živého provozu.
 5.3 Návrhové principy
 Na základě identifikovaných problémů, teoretických východisek a vzorů převzatých ze srovnávací analýzy autor stanovil následující návrhové principy. Ty představují základní pravidla, kterými se řídí návrh rozhraní v následující kapitole.
-1.	Jednotné pracovní prostředí a propojení funkčních oblastí
-Správa mediálních souborů, organizace přehrávání, konfigurace zobrazovacích ploch a dohled nad zařízeními mají být dostupné v rámci jednoho prostředí. Jednotlivé části aplikace musí být vzájemně propojené a umožňovat přirozený přechod mezi souvisejícími úkoly bez ztráty kontextu.
-2.	Srozumitelné znázornění vztahů mezi obsahem a zařízeními
-Rozhraní musí vizuálně zobrazovat vztahy mezi mediálním obsahem, přehrávacími zařízeními, jejich obrazovými výstupy a výslednými zobrazovacími plochami. Konfigurace nemá být založena pouze na seznamu parametrů, ale má uživateli poskytovat přehledný model celé instalace.
-3.	Oddělení přípravy od živého provozu
-Uživatel musí být schopen připravovat a kontrolovat změny bez nechtěného ovlivnění aktuálně přehrávaného obsahu. Stav přehrávání musí být zřetelný a operace, které mohou ovlivnit živý výstup, musí být jednoznačně odlišeny od běžných editačních úkonů.
-4.	Přehledný provozní dohled a srozumitelná zpětná vazba
-Stav přehrávacích zařízení má být dostupný z jednoho místa. Rozhraní musí rozlišovat běžný provoz, upozornění a chyby a umožňovat rychlé otevření podrobností konkrétního zařízení. Provozní informace mají být prezentovány tak, aby uživatel dokázal problém nejen zaznamenat, ale také určit jeho rozsah a příčinu.
-5.	Přizpůsobení pracovního prostředí aktuálnímu úkolu
-Aplikace má poskytovat předdefinovaná pracovní rozvržení a současně umožňovat jejich úpravu. Jednotlivé role nemají být omezeny na zcela oddělené aplikace. Rozhraní má zpřístupňovat potřebné funkce podle charakteru práce a zachovávat možnost přechodu k pokročilejším nástrojům.
-6.	Využití zavedených interakčních konvencí
-Základní operace mají vycházet z principů známých z profesionálních kreativních nástrojů. Patří sem zejména přetahování objektů, přímá manipulace s klipy a panely, kontextové nabídky, vyhledávání a klávesové zkratky. Důležitá je také konzistence ovládacích prvků napříč jednotlivými částmi aplikace.
-7.	Transparentní automatizace a podpora uživatele
-Automatizované funkce a AI asistence mají zjednodušovat rutinní práci, ale nesmějí uživatele připravit o kontrolu nad systémem. Rozhraní musí poskytovat zpětnou vazbu o provedených operacích a jednoznačně informovat o změnách, které mohou ovlivnit projekt nebo provoz instalace.
-5.4 Prioritizace funkcí a konceptů pro navrhované rozhraní
-Ne všechny identifikované potřeby mají stejný význam pro první verzi návrhu. Při určování rozsahu prototypu autor vychází z původního katalogu případů užití v kapitole 3.3 a z jejich významu pro základní pracovní postupy. Prioritu mají především operace, bez kterých nelze připravit, nakonfigurovat a bezpečně provozovat distribuovanou instalaci.
-Na základě syntézy byly případy užití rozděleny do tří hlavních funkčních oblastí.
-1. Správa mediálního obsahu a přehrávání
-Základní částí prototypu je prostředí pro práci s mediálními soubory a jejich přehráváním. Zahrnuje nahrávání a vyhledávání médií, jejich přiřazování k zobrazovacím zařízením, vytváření playlistů a úpravu časových sekvencí.
-Tato oblast zahrnuje případy užití UC1–UC5. Její součástí je také kontrola dostupnosti médií na jednotlivých přehrávačích a přehled o jejich vlastnostech. Rozhraní musí umožnit kombinovat jednoduchý playlist s pokročilejším uspořádáním obsahu na časové ose.
-2. Konfigurace zařízení a zobrazovacích výstupů
-Druhou prioritou je možnost spravovat přehrávací zařízení a jejich vzájemné vazby. Zahrnuje vytváření skupin zařízení, nastavení synchronizovaného přehrávání a jejich organizaci podle místností nebo jiných logických celků.
-Tato oblast odpovídá případům UC6–UC8. Důraz je kladen na vizuální znázornění jednotlivých zařízení, jejich fyzických výstupů a přiřazených zobrazovacích ploch. Uživatel musí být schopen pochopit výslednou konfiguraci bez nutnosti kontrolovat každé zařízení samostatně.
-3. Provozní dohled a diagnostika
-Třetí oblast zahrnuje kontrolu dostupnosti přehrávacích zařízení, vyhledávání konkrétního přehrávače a kontrolu jeho konfigurace. Jejím cílem je poskytnout uživateli rychlý přehled o stavu celé instalace a možnost otevřít podrobné informace o konkrétním zařízení.
-Tato oblast odpovídá případům UC9 a UC10. Součástí návrhu jsou především stavové indikátory, organizace zařízení do skupin a detailní pohled na technické parametry a výstupy.
-Přehled prioritizace a jejich vazbu na případy užití shrnuje následující tabulka.
-Prioritní oblast	Případy užití	Hlavní zaměření
-Správa mediálního obsahu a přehrávání	UC1–UC5	Import, vyhledávání, aktualizace, přiřazení médií, playlisty a časová osa
-Konfigurace zařízení a zobrazovacích výstupů	UC6–UC8	Skupiny zařízení, mapování výstupů, synchronizace a organizace instalace
-Provozní dohled a diagnostika	UC9–UC10	Stav zařízení, technické parametry, vyhledávání a identifikace problémů
-Tabulka 9: Prioritizace funkčních oblastí prototypu (vlastní zpracování)
-Vedle těchto tří funkčních oblastí autor stanovil jako další důležité koncepty přizpůsobitelné pracovní prostředí, příkazová paleta a AI asistent. Nejde o samostatné případy užití, ale o způsoby, které mají usnadnit přístup k jednotlivým funkcím a zvýšit efektivitu práce.
-Výsledkem této kapitoly je vymezený návrhový směr, který klade důraz na jednotné pracovní prostředí, přehlednou konfiguraci distribuované instalace a efektivní správu obsahu i během provozu. 
-6 Návrh rozhraní
-Tato kapitola se věnuje převodu definovaných problémů a návrhových principů do konkrétní podoby uživatelského rozhraní. Východiskem jsou prioritizované případy užití z kapitoly 5.4, které určují hlavní funkční oblasti prototypu.
-Cílem návrhu je vytvořit jednotné pracovní prostředí media serveru COOP. Zásadním rozhodnutím bylo zvolení architektury řídící aplikace, tedy monolitické desktopové aplikace s přizpůsobitelným uspořádáním pracovních panelů. Tento koncept umožňuje spojit rozsáhlou funkcionalitu profesionálního softwaru s možností přizpůsobit si rozhraní aktuálnímu úkolu a na konkrétní přehrávače se připojovat vzdáleně.
-Návrh vznikal postupně v několika navazujících krocích, které odpovídají fázi Develop metodiky Double Diamond popsané v kapitole 2.2. Autor nejprve převedl poznatky z předchozích fází do konceptuálního modelu objektů, se kterými uživatel v instalaci pracuje, a na jeho základě navrhl informační architekturu aplikace. Prioritní případy užití následně rozpracoval do uživatelských toků, z nichž odvodil potřebné obrazovky a panely. Ty nejprve ověřil v podobě wireframů a teprve poté je ve Figmě rozpracoval do grafického návrhu s vlastním designovým systémem. Kapitola tento postup popisuje v pořadí, v jakém probíhal, a u každého kroku uvádí, která zjištění z kapitol 3 až 5 se v něm promítla a jaká návrhová rozhodnutí z nich vyplynula.
-6.1 Postup návrhu a návaznost na předchozí fáze
-Uživatelsky orientovaný návrh je iterativní proces, ve kterém se střídá vytváření návrhových alternativ a jejich hodnocení vůči požadavkům uživatelů (Sharp et al., 2019). Autor tento princip uplatnil i uvnitř fáze Develop. Jednotlivé kroky na sebe sice navazují, ale výsledky pozdějších kroků se zpětně promítaly do kroků předchozích. Tvorba drátěných modelů například odhalila, že některé uživatelské toky vyžadují obrazovku, se kterou původní informační architektura nepočítala, a grafický návrh si vynutil doplnění stavů, které v drátěných modelech nebyly zachyceny. Celkový postup a jeho vazby na vstupy z fází Discover a Define shrnuje Obrázek 1.
- 
+
+1. Jednotné pracovní prostředí a propojení funkčních oblastí
+   Správa mediálních souborů, organizace přehrávání, konfigurace zobrazovacích ploch a dohled nad zařízeními mají být dostupné v rámci jednoho prostředí. Jednotlivé části aplikace musí být vzájemně propojené a umožňovat přirozený přechod mezi souvisejícími úkoly bez ztráty kontextu.
+2. Srozumitelné znázornění vztahů mezi obsahem a zařízeními
+   Rozhraní musí vizuálně zobrazovat vztahy mezi mediálním obsahem, přehrávacími zařízeními, jejich obrazovými výstupy a výslednými zobrazovacími plochami. Konfigurace nemá být založena pouze na seznamu parametrů, ale má uživateli poskytovat přehledný model celé instalace.
+3. Oddělení přípravy od živého provozu
+   Uživatel musí být schopen připravovat a kontrolovat změny bez nechtěného ovlivnění aktuálně přehrávaného obsahu. Stav přehrávání musí být zřetelný a operace, které mohou ovlivnit živý výstup, musí být jednoznačně odlišeny od běžných editačních úkonů.
+4. Přehledný provozní dohled a srozumitelná zpětná vazba
+   Stav přehrávacích zařízení má být dostupný z jednoho místa. Rozhraní musí rozlišovat běžný provoz, upozornění a chyby a umožňovat rychlé otevření podrobností konkrétního zařízení. Provozní informace mají být prezentovány tak, aby uživatel dokázal problém nejen zaznamenat, ale také určit jeho rozsah a příčinu.
+5. Přizpůsobení pracovního prostředí aktuálnímu úkolu
+   Aplikace má poskytovat předdefinovaná pracovní rozvržení a současně umožňovat jejich úpravu. Jednotlivé role nemají být omezeny na zcela oddělené aplikace. Rozhraní má zpřístupňovat potřebné funkce podle charakteru práce a zachovávat možnost přechodu k pokročilejším nástrojům.
+6. Využití zavedených interakčních konvencí
+   Základní operace mají vycházet z principů známých z profesionálních kreativních nástrojů. Patří sem zejména přetahování objektů, přímá manipulace s klipy a panely, kontextové nabídky, vyhledávání a klávesové zkratky. Důležitá je také konzistence ovládacích prvků napříč jednotlivými částmi aplikace.
+7. Transparentní automatizace a podpora uživatele
+   Automatizované funkce a AI asistence mají zjednodušovat rutinní práci, ale nesmějí uživatele připravit o kontrolu nad systémem. Rozhraní musí poskytovat zpětnou vazbu o provedených operacích a jednoznačně informovat o změnách, které mohou ovlivnit projekt nebo provoz instalace.
+   5.4 Prioritizace funkcí a konceptů pro navrhované rozhraní
+   Ne všechny identifikované potřeby mají stejný význam pro první verzi návrhu. Při určování rozsahu prototypu autor vychází z původního katalogu případů užití v kapitole 3.3 a z jejich významu pro základní pracovní postupy. Prioritu mají především operace, bez kterých nelze připravit, nakonfigurovat a bezpečně provozovat distribuovanou instalaci.
+   Na základě syntézy byly případy užití rozděleny do tří hlavních funkčních oblastí.
+8. Správa mediálního obsahu a přehrávání
+   Základní částí prototypu je prostředí pro práci s mediálními soubory a jejich přehráváním. Zahrnuje nahrávání a vyhledávání médií, jejich přiřazování k zobrazovacím zařízením, vytváření playlistů a úpravu časových sekvencí.
+   Tato oblast zahrnuje případy užití UC1–UC5. Její součástí je také kontrola dostupnosti médií na jednotlivých přehrávačích a přehled o jejich vlastnostech. Rozhraní musí umožnit kombinovat jednoduchý playlist s pokročilejším uspořádáním obsahu na časové ose.
+9. Konfigurace zařízení a zobrazovacích výstupů
+   Druhou prioritou je možnost spravovat přehrávací zařízení a jejich vzájemné vazby. Zahrnuje vytváření skupin zařízení, nastavení synchronizovaného přehrávání a jejich organizaci podle místností nebo jiných logických celků.
+   Tato oblast odpovídá případům UC6–UC8. Důraz je kladen na vizuální znázornění jednotlivých zařízení, jejich fyzických výstupů a přiřazených zobrazovacích ploch. Uživatel musí být schopen pochopit výslednou konfiguraci bez nutnosti kontrolovat každé zařízení samostatně.
+10. Provozní dohled a diagnostika
+    Třetí oblast zahrnuje kontrolu dostupnosti přehrávacích zařízení, vyhledávání konkrétního přehrávače a kontrolu jeho konfigurace. Jejím cílem je poskytnout uživateli rychlý přehled o stavu celé instalace a možnost otevřít podrobné informace o konkrétním zařízení.
+    Tato oblast odpovídá případům UC9 a UC10. Součástí návrhu jsou především stavové indikátory, organizace zařízení do skupin a detailní pohled na technické parametry a výstupy.
+    Přehled prioritizace a jejich vazbu na případy užití shrnuje následující tabulka.
+    Prioritní oblast Případy užití Hlavní zaměření
+    Správa mediálního obsahu a přehrávání UC1–UC5 Import, vyhledávání, aktualizace, přiřazení médií, playlisty a časová osa
+    Konfigurace zařízení a zobrazovacích výstupů UC6–UC8 Skupiny zařízení, mapování výstupů, synchronizace a organizace instalace
+    Provozní dohled a diagnostika UC9–UC10 Stav zařízení, technické parametry, vyhledávání a identifikace problémů
+    Tabulka 9: Prioritizace funkčních oblastí prototypu (vlastní zpracování)
+    Vedle těchto tří funkčních oblastí autor stanovil jako další důležité koncepty přizpůsobitelné pracovní prostředí, příkazová paleta a AI asistent. Nejde o samostatné případy užití, ale o způsoby, které mají usnadnit přístup k jednotlivým funkcím a zvýšit efektivitu práce.
+    Výsledkem této kapitoly je vymezený návrhový směr, který klade důraz na jednotné pracovní prostředí, přehlednou konfiguraci distribuované instalace a efektivní správu obsahu i během provozu.
+    6 Návrh rozhraní
+    Tato kapitola se věnuje převodu definovaných problémů a návrhových principů do konkrétní podoby uživatelského rozhraní. Východiskem jsou prioritizované případy užití z kapitoly 5.4, které určují hlavní funkční oblasti prototypu.
+    Cílem návrhu je vytvořit jednotné pracovní prostředí media serveru COOP. Zásadním rozhodnutím bylo zvolení architektury řídící aplikace, tedy monolitické desktopové aplikace s přizpůsobitelným uspořádáním pracovních panelů. Tento koncept umožňuje spojit rozsáhlou funkcionalitu profesionálního softwaru s možností přizpůsobit si rozhraní aktuálnímu úkolu a na konkrétní přehrávače se připojovat vzdáleně.
+    Návrh vznikal postupně v několika navazujících krocích, které odpovídají fázi Develop metodiky Double Diamond popsané v kapitole 2.2. Autor nejprve převedl poznatky z předchozích fází do konceptuálního modelu objektů, se kterými uživatel v instalaci pracuje, a na jeho základě navrhl informační architekturu aplikace. Prioritní případy užití následně rozpracoval do uživatelských toků, z nichž odvodil potřebné obrazovky a panely. Ty nejprve ověřil v podobě wireframů a teprve poté je ve Figmě rozpracoval do grafického návrhu s vlastním designovým systémem. Kapitola tento postup popisuje v pořadí, v jakém probíhal, a u každého kroku uvádí, která zjištění z kapitol 3 až 5 se v něm promítla a jaká návrhová rozhodnutí z nich vyplynula.
+    6.1 Postup návrhu a návaznost na předchozí fáze
+    Uživatelsky orientovaný návrh je iterativní proces, ve kterém se střídá vytváření návrhových alternativ a jejich hodnocení vůči požadavkům uživatelů (Sharp et al., 2019). Autor tento princip uplatnil i uvnitř fáze Develop. Jednotlivé kroky na sebe sice navazují, ale výsledky pozdějších kroků se zpětně promítaly do kroků předchozích. Tvorba drátěných modelů například odhalila, že některé uživatelské toky vyžadují obrazovku, se kterou původní informační architektura nepočítala, a grafický návrh si vynutil doplnění stavů, které v drátěných modelech nebyly zachyceny. Celkový postup a jeho vazby na vstupy z fází Discover a Define shrnuje Obrázek 1.
+
 Obrázek 1: Plán fáze Develop a jeho návaznosti na předchozí a následující kapitoly (vlastní zpracování)
 Vstupem návrhu byly tři skupiny podkladů. První skupinu tvoří katalog případů užití UC1 až UC10 a akceptační kritéria AK1 až AK5 z kapitoly 3.3, které vymezují, jaké úkoly musí rozhraní podporovat a podle čeho bude jeho úspěšnost posuzována. Druhou skupinu představují bolestivá místa BM1 až BM12 zjištěná v hloubkových rozhovorech a vzory k převzetí ze srovnávací analýzy. Třetí skupinou jsou návrhové principy a prioritizace funkčních oblastí z kapitol 5.3 a 5.4, které určují, na co se má návrh zaměřit přednostně.
 6.2 Konceptuální model objektů instalace
 Srovnávací analýza ukázala, že nejzávažnějším společným nedostatkem existujících nástrojů je chybějící srozumitelný konceptuální model vztahu mezi zařízením, jeho obrazovým výstupem a zobrazovací plochou. Stejný problém potvrdili respondenti v souvislosti s orientací ve větším počtu zařízení (BM8) a se ztrátou kontextu při konfiguraci rozdělené do několika kroků (BM10). Konceptuální model přitom podle Normana (2013) určuje, jak si uživatel vysvětluje fungování systému a jak předvídá důsledky svých akcí. Pokud rozhraní tento model nezprostředkovává, uživatel si jej musí sestavit sám z rozptýlených parametrů, což vede k chybám.
 Z tohoto důvodu autor před návrhem samotných obrazovek nejprve definoval objekty, se kterými uživatel v instalaci pracuje, a vztahy mezi nimi. Sharp et al. (2019) doporučují vytvářet konceptuální model ještě před rozhodováním o konkrétní podobě rozhraní, protože z něj vyplývá, jaké objekty a operace musí rozhraní zpřístupnit. Výsledný model zachycuje Obrázek 2.
- 
+
 Obrázek 2: Konceptuální model objektů instalace a vztahů mezi nimi (vlastní zpracování)
 Model rozlišuje dvě vrstvy. Fyzickou vrstvu tvoří přehrávače (PC), jejich obrazové výstupy (např. HDMI 1 a HDMI 2) a zobrazovací zařízení, tedy projektory, televizory nebo LED stěny. Logickou vrstvu tvoří regiony, tedy zobrazovací plochy, na které se obsah adresuje, a skupiny regionů, které spojují více regionů do jedné souvislé plochy. Typickým příkladem je panoramatická projekce, kde tři regiony (levý, střední a pravý) tvoří skupinu o celkovém rozlišení 5760 × 1080 px. Propojení obou vrstev zajišťuje mapování, při kterém se výřez obrazu konkrétního výstupu přiřadí konkrétnímu regionu.
 Rozdělení na fyzickou a logickou vrstvu je klíčovým návrhovým rozhodnutím celé práce. Reaguje na požadavek z kapitoly 3.1.2, aby uživatel dokázal rozlišit jednotlivá fyzická zařízení od logického celku, který společně vytvářejí. Obsah se tak v modelu nikdy nepřiřazuje přímo počítači nebo výstupu, ale vždy regionu nebo skupině regionů. Výměna vadného přehrávače nebo změna zapojení se proto projeví pouze v mapování a nevyžaduje úpravu časových os ani playlistů. Kurátor či obsluha navíc může pracovat výhradně s pojmenovanými regiony (např. „Stěna“ nebo „TV Lobby“) a nemusí rozumět tomu, které počítače a výstupy za nimi stojí.
@@ -139,29 +187,30 @@ Prvním krokem návrhu bylo vymezení hlavních funkčních oblastí aplikace a 
 Při návrhu byla zohledněna skutečnost, že uživatelé potřebují během práce kombinovat informace z několika různých částí systému, pevně dané rozložení jediné obrazovky by tak omezovalo možnosti přizpůsobení pracovního prostředí.
 Z tohoto důvodu autor zvolil koncept desktopové aplikace inspirovaný profesionálními kreativními nástroji, například programy z ekosystému Adobe. Charakteristickým prvkem tohoto přístupu je pracovní plocha složená z jednotlivých panelů, které lze podle potřeby zobrazovat, skrývat, přesouvat a měnit jejich velikost. Uživatel si tak může sestavit prostředí odpovídající konkrétnímu úkolu a preferovanému způsobu práce.
 Aplikace nabízí také několik předdefinovaných pracovních rozvržení (workspaces), která sdružují nejdůležitější panely pro určitou oblast činnosti. Výsledná navigace je rozdělena do čtyř pracovních prostředí, mezi kterými lze přepínat v horní liště nebo klávesovými zkratkami:
-1.	Timeline představuje prostředí pro přípravu a organizaci mediálního obsahu v čase. Kombinuje knihovnu médií, časovou osu s jednotlivými vrstvami, náhled zobrazovacích ploch a frontu převodu souborů.
-2.	Mapping slouží ke konfiguraci přehrávacích zařízení, jejich fyzických obrazových výstupů a přiřazení k jednotlivým regionům nebo skupinám regionů.
-3.	Playlist je zaměřen na vytváření a správu seznamů přehrávaného obsahu, jejich pořadí a ovládání průběhu přehrávání.
-4.	Setup je určen pro prvotní evidenci zobrazovacích zařízení, jejich organizaci do skupin a vytváření regionů. Toto prostředí do architektury přibylo až během tvorby drátěných modelů.
-Strukturu aplikace, globální prvky horní lišty a výchozí složení jednotlivých pracovních prostředí zachycuje Obrázek 3. Panely jsou v diagramu uvedeny u prostředí, ve kterém se zobrazují ve výchozím rozvržení. Uživatel je však může do kteréhokoli prostředí přidat nebo je z něj odebrat, případně si uložit vlastní rozvržení.
- 
+
+1. Timeline představuje prostředí pro přípravu a organizaci mediálního obsahu v čase. Kombinuje knihovnu médií, časovou osu s jednotlivými vrstvami, náhled zobrazovacích ploch a frontu převodu souborů.
+2. Mapping slouží ke konfiguraci přehrávacích zařízení, jejich fyzických obrazových výstupů a přiřazení k jednotlivým regionům nebo skupinám regionů.
+3. Playlist je zaměřen na vytváření a správu seznamů přehrávaného obsahu, jejich pořadí a ovládání průběhu přehrávání.
+4. Setup je určen pro prvotní evidenci zobrazovacích zařízení, jejich organizaci do skupin a vytváření regionů. Toto prostředí do architektury přibylo až během tvorby drátěných modelů.
+   Strukturu aplikace, globální prvky horní lišty a výchozí složení jednotlivých pracovních prostředí zachycuje Obrázek 3. Panely jsou v diagramu uvedeny u prostředí, ve kterém se zobrazují ve výchozím rozvržení. Uživatel je však může do kteréhokoli prostředí přidat nebo je z něj odebrat, případně si uložit vlastní rozvržení.
+
 Obrázek 3: Informační architektura řídicí aplikace COOP
 Horní lišta obsahuje prvky, které musí být dostupné bez ohledu na aktuální pracovní prostředí. Vedle názvu projektu a stavu jeho uložení, který reaguje na riziko neuložení změn pod časovým tlakem (BM11), jde zejména o indikátor živého provozu, přepínač určující, zda úpravy směřují do náhledu (Preview), nebo přímo na výstupy (Live), a souhrnný stav instalace, například „3 / 6 PCs online“ a počet právě probíhajících distribucí. Souhrnný stav v liště odpovídá na tichá selhání (BM6), tedy situace, kdy se porucha neprojeví žádným upozorněním a uživatel ji zjistí až fyzickou kontrolou. Díky trvalému umístění v liště je změna stavu instalace viditelná i ve chvíli, kdy uživatel pracuje v prostředí, které přehled zařízení neobsahuje. Toto řešení odpovídá Normanovu požadavku na okamžitou a trvale dostupnou zpětnou vazbu o stavu systému (Norman, 2013).
 Vztah jednotlivých panelů k pracovním prostředím shrnuje Tabulka 10. Z tabulky je patrné, že většina panelů se vyskytuje ve více prostředích. Nejde tedy o samostatné obrazovky, ale o opakovaně použitelné stavební bloky, jejichž chování je ve všech prostředích stejné. Tento přístup odpovídá návrhovému vzoru pohyblivých panelů, který Tidwell et al. (2020) doporučují pro aplikace, v nichž uživatelé potřebují současně sledovat několik souvisejících pohledů na data.
-Panel	Účel	Timeline	Mapping	Playlist	Setup
-Asset Browser	Knihovna médií a playlistů, stav distribuce	●		●	
-PCs	Přehled přehrávačů ve složkách a jejich stav	●	●	●	
-Displays	Zobrazovací zařízení podle místností				●
-Regions & Feeds	Regiony, skupiny regionů a jejich obsah				●
-Canvas	Náhled obsahu na regionech	●		●	
-Mapping	Uzlový graf vazeb výstup → region		●		●
-Region Selection	Výřez obrazu výstupu pro region		●		●
-Timeline	Vrstvy, klipy a cue body v čase	●			
-Timelines & Playlists	Přehled sekvencí s rychlým ovládáním	●		●	
-Playlist	Položky playlistu, cíl a ovládání			●	
-Details	Vlastnosti vybraného objektu	●	●		●
-Transcode	Fronta převodu a sledovaná složka	●			
-Assistant	Konverzační nápověda v kontextu	○	○	○	○
+Panel Účel Timeline Mapping Playlist Setup
+Asset Browser Knihovna médií a playlistů, stav distribuce ● ●
+PCs Přehled přehrávačů ve složkách a jejich stav ● ● ●
+Displays Zobrazovací zařízení podle místností ●
+Regions & Feeds Regiony, skupiny regionů a jejich obsah ●
+Canvas Náhled obsahu na regionech ● ●
+Mapping Uzlový graf vazeb výstup → region ● ●
+Region Selection Výřez obrazu výstupu pro region ● ●
+Timeline Vrstvy, klipy a cue body v čase ●
+Timelines & Playlists Přehled sekvencí s rychlým ovládáním ● ●
+Playlist Položky playlistu, cíl a ovládání ●
+Details Vlastnosti vybraného objektu ● ● ●
+Transcode Fronta převodu a sledovaná složka ●
+Assistant Konverzační nápověda v kontextu ○ ○ ○ ○
 Tabulka 10: Výchozí výskyt panelů v pracovních prostředích
 Jednotlivá pracovní prostředí nepředstavují samostatné aplikace, ale různé způsoby uspořádání společných funkčních částí. Knihovna médií, přehled počítačů nebo vizualizace mapování tak mohou být dostupné ve více rozvrženích. Díky tomu zůstává způsob ovládání konzistentní a uživatel nemusí stejné operace provádět různými způsoby.
 Součástí globální navigace je příkazová paleta, která je dostupná prostřednictvím klávesové zkratky Ctrl+K, Jejím účelem je umožnit rychlé vyhledávání funkcí, spouštění příkazů a přechod na konkrétní objekty systému bez nutnosti procházet jednotlivá menu a panely.
@@ -176,27 +225,27 @@ Umělci, kurátoři a obsluha pracují především s mediálním obsahem a jeho
 Technici se soustředí především na provozní stav instalace a řešení případných problémů. Potřebují mít rychlý přístup k seznamu zařízení, jejich aktuálnímu stavu a podrobnostem konfigurace. Pro jejich práci je důležitý zejména panel PCs, který umožňuje přehledně organizovat přehrávače podle skupin a zobrazovat jejich provozní stav. Podrobnější informace jsou následně dostupné v panelu Details.
 Předdefinované workspaces představují kompromis mezi jednoduchostí a flexibilitou. Uživatel nemusí při každém spuštění aplikace sestavovat pracovní plochu od začátku, ale současně není omezen na pevně dané rozložení. Může upravit velikost jednotlivých panelů, změnit jejich umístění a zobrazit pouze ty části aplikace, které v danou chvíli potřebuje.
 Při práci integrátora může být například upřednostněn seznam zařízení, jejich detail a vizualizace mapování. Při přípravě obsahu naopak knihovna médií, Canvas a Timeline. Prostředí Playlist pak poskytuje přehlednější přístup k již připraveným sekvencím a jejich přehrávání.
-Tento přístup odpovídá požadavku na přizpůsobení rozhraní podle charakteru vykonávané činnosti, nikoli pouze podle pracovní pozice uživatele. 
+Tento přístup odpovídá požadavku na přizpůsobení rozhraní podle charakteru vykonávané činnosti, nikoli pouze podle pracovní pozice uživatele.
 6.5 User flows prioritních případů užití
 Na informační architekturu navázalo rozpracování prioritních případů užití do uživatelských toků (user flows).
 Pro každý tok autor nejprve stanovil výchozí stav, cíl interakce a aktéra podle Tabulky 3. Poté sestavil hlavní scénář, tedy nejkratší cestu k cíli, a doplnil jej o alternativní a chybové větve, které vycházely z bolestivých míst popsaných respondenty. Teprve z hotového toku odvodil, které panely a ovládací prvky jsou v jednotlivých krocích potřeba. Diagramy jsou členěny do fází, které odpovídají přirozeným mezikrokům práce, a rozhodovací body jsou zakresleny šestiúhelníkem. Přehled zpracovaných toků uvádí Tabulka 11.
 Tabulka 11: Přehled uživatelských toků a jejich vazba na use casy a bolestivá místa
-ID	Uživatelský tok	Případy užití	Bolestivá místa	Hlavní prostředí
-UF0	Oddělení přípravy a živého provozu (průřezový)	UC3–UC5, UC7	BM5, BM11	všechna
-UF1	Nahrání, převod a distribuce média	UC1, UC2	BM2–BM4	Timeline, Playlist
-UF2	Výměna videa za novou verzi	UC5	BM1, BM2, BM5	Timeline
-UF3	Sestavení playlistu a přiřazení k výstupu	UC3, UC4	BM5	Playlist
-UF4	Konfigurace překrývané projekce	UC6–UC8	BM8–BM10	Setup, Mapping
-UF5	Zjištění a lokalizace problému v instalaci	UC9, UC10	BM6, BM7, BM12	Mapping, všechna
+ID Uživatelský tok Případy užití Bolestivá místa Hlavní prostředí
+UF0 Oddělení přípravy a živého provozu (průřezový) UC3–UC5, UC7 BM5, BM11 všechna
+UF1 Nahrání, převod a distribuce média UC1, UC2 BM2–BM4 Timeline, Playlist
+UF2 Výměna videa za novou verzi UC5 BM1, BM2, BM5 Timeline
+UF3 Sestavení playlistu a přiřazení k výstupu UC3, UC4 BM5 Playlist
+UF4 Konfigurace překrývané projekce UC6–UC8 BM8–BM10 Setup, Mapping
+UF5 Zjištění a lokalizace problému v instalaci UC9, UC10 BM6, BM7, BM12 Mapping, všechna
 6.5.1 UF0: Oddělení přípravy a živého provozu
 Před rozpracováním jednotlivých případů užití bylo nutné vyřešit otázku, která se týká většiny z nich: co se stane se živým výstupem ve chvíli, kdy uživatel upravuje obsah, časování nebo mapování. Respondenti popisovali obavu, že rozpracovaná změna se nechtěně objeví na výstupu, a zároveň potřebu připravovat další část programu, zatímco ta současná běží. Návrhový princip oddělení přípravy od živého provozu (kapitola 5.3) proto autor převedl do explicitního modelu dvou stavů projektu, který zachycuje Obrázek 4.
- 
+
 Obrázek 4: Stavový diagram oddělení přípravy (Preview) a živého provozu (Live)
 Ve výchozím stavu odpovídá náhled (Preview) živému výstupu (Live). Jakákoli úprava, ať jde o přesun klipu, výměnu média nebo změnu mapování, se ihned propíše na zobrazovací zařízení. V případě, že chce uživatel dělat nedestruktivní akce, přepne se do stavu Preview, který ukládá změny pouze do náhledu a projekt přejde do stavu, kdy se náhled od živého výstupu liší. Uživatel může výsledek zkontrolovat v panelu Canvas a teprve akcí Take to Live změny propsat na výstupy. Rozpracované změny lze také zahodit a vrátit se ke schválenému stavu. Že se aplikace nachází v tomto režimu, musí aplikace trvale a výrazně upozorňovat.
 Model vychází z Normanova principu omezení a prevence chyb (Norman, 2013). Současně jde o koncept známý z profesionálních nástrojů pro živou produkci, takže odpovídá požadavku respondentů na zachování zavedených konvencí. Do horní lišty autor indikátor umístil proto, že se týká všech pracovních prostředí. Uživatel tak má v každém okamžiku přehled, kam jeho úpravy směřují.
 6.5.2 UF1: Nahrání, převod a distribuce média
 První tok pokrývá případy užití UC1 a UC2. Výchozím stavem je situace, kdy má obsluha k dispozici nový videosoubor a potřebuje jej připravit k přehrávání. Cílem je médium, které je ve vhodném formátu dostupné na všech přehrávačích, kde bude použito. Tok zachycuje Obrázek 5.
- 
+
 Obrázek 5: Uživatelský tok UF1 – nahrání, převod a distribuce média (UC1, UC2) (vlastní zpracování)
 Při rozpracování toku se ukázalo, že samotné nahrání souboru je nejjednodušší částí úkolu. Respondenti zmiňovali především kroky, které po nahrání následují a které existující nástroje řeší nedostatečně: nutnost převádět soubory v externích programech (BM4) a neřízenou distribuci na přehrávače bez informace o tom, kdy bude dokončena (BM3). Tok proto pokračuje kontrolou formátu a v případě potřeby zařazením souboru do fronty převodu podle zvoleného výstupního presetu. Pro tyto kroky autor navrhl samostatný panel Transcode, který zobrazuje právě probíhající převod s odhadem zbývajícího času a frontu čekajících souborů.
 Vložení souboru tok umožňuje čtuřmi rovnocennými způsoby: přetažením do knihovny, příkazem z příkazové palety, kliknutím na tlačítko Upload file… a uložením do sledované složky. Sledovaná složka cílí na situaci popsanou respondenty, kdy obsah průběžně dodává třetí strana na sdílené úložiště. Systém si nové soubory převezme sám a uživatel nemusí každý z nich nahrávat ručně.
@@ -204,27 +253,27 @@ Nejdůležitějším místem toku je zpětná vazba o distribuci. Distribuovaná
 Druhá část toku pokrývá vyhledání existujícího obsahu (UC2). Knihovna médií proto kromě stromové struktury složek obsahuje fulltextové vyhledávání a u každé položky zobrazuje technické parametry, podle kterých uživatelé soubory rozlišují (rozlišení, snímková frekvence, kodek a velikost). Tento požadavek vychází ze srovnávací analýzy, podle které některé nástroje vyhledávání v knihovně médií nenabízejí vůbec.
 6.5.3 UF2: Výměna videa za novou verzi
 Druhý tok odpovídá případu užití UC5 a zároveň situaci, kterou respondenti opakovaně uváděli jako nejstresovější: klient dodá novou verzi videa na poslední chvíli, často během provozu instalace. Cílem je nahradit médium novou verzí, aniž by se narušila návaznost časové osy nebo se rozpracovaná změna dostala na živý výstup. Tok zachycuje Obrázek 6.
- 
+
 Obrázek 6: Uživatelský tok UF2 – výměna videa za novou verzi (UC5) (vlastní zpracování)
 Samotná náhrada je navržena tak, aby uživatel nemusel znovu umisťovat klipy na časovou osu. Vybere původní médium a nahradí jej novým souborem, buď přímo z panelu Details, nebo automaticky prostřednictvím sledované složky s volbou Replace previous version. Díky tomu, že klipy na médium pouze odkazují (kapitola 6.2), se nová verze projeví ve všech místech použití. Číslo verze je trvale zobrazeno v detailu média, což odpovídá na nejistotu, která verze je aktuální (BM2).
 Klíčovým rozhodovacím bodem je rozdílná délka nové verze. Ruční posouvání klipů na časové ose po výměně videa za jinak dlouhou verzi respondenti označili za zdlouhavé a náchylné k chybám (BM1). Návrh proto při rozdílu délky zobrazí upozornění se seznamem klipů, kterých se změna týká, a nabídne volbu, zda následující klipy posunout, nebo zachovat jejich pozice a novou verzi zkrátit či prodloužit. Uživatel tak o důsledcích změny ví předem a o výsledku rozhoduje sám. Systém za něj nerozhoduje automaticky, což odpovídá principu transparentní automatizace z kapitoly 5.3.
 Tok končí kontrolou výsledku v náhledu a převzetím změn na výstupy. Pokud výsledek neodpovídá, lze se vrátit k předchozí verzi. Bezpečná výměna obsahu během provozu tak vychází ze tří navzájem se doplňujících mechanismů: odkazů na média, verzí a oddělení náhledu od živého výstupu.
 6.5.4 UF3: Sestavení playlistu a přiřazení k výstupu
 Třetí tok pokrývá případy užití UC3 a UC4 z pohledu kurátora nebo obsluhy, kteří nepotřebují pracovat s vrstvami a přesným časováním. Výchozím stavem je instalace s nakonfigurovanými regiony a cílem je sekvence médií přehrávaná na správném výstupu. Tok zachycuje Obrázek 7.
- 
+
 Obrázek 7: Uživatelský tok UF3 – sestavení playlistu a přiřazení k výstupu (UC3, UC4) (vlastní zpracování)
 Rozpracování toku vedlo k rozhodnutí oddělit práci s playlistem od práce s časovou osou do samostatného pracovního prostředí. Časová osa je vhodná pro přesně časované a synchronizované sekvence s více vrstvami, avšak pro úkol „přehrávat tato videa za sebou ve smyčce na televizi v lobby“ je zbytečně složitá. Jak ukazuje výzkum metafor časové osy, způsob zobrazení časového průběhu výrazně ovlivňuje, jak snadno uživatel s obsahem pracuje (Jost et al., 2022). Playlist proto zobrazuje položky jako jednoduchý seznam, ve kterém se pořadí mění přetažením a nové položky se přidávají přetažením z knihovny médií. Tento způsob práce byl ve srovnávací analýze hodnocen jako nejpřímočařejší.
 Přiřazení k výstupu (UC3) je v toku řešeno výběrem cílového regionu přímo v panelu playlistu a volbou způsobu škálování (Fit, Fill, Stretch a Original). Uživatel tedy vybírá z pojmenovaných regionů, nikoli z počítačů a jejich výstupů, což odpovídá konceptuálnímu modelu z kapitoly 6.2. Před spuštěním tok obsahuje kontrolní krok, zda jsou cílové přehrávače online a mají k dispozici všechny soubory. Tyto informace jsou v prostředí Playlist dostupné bez přepínání do jiné části aplikace, protože jeho výchozí rozvržení obsahuje panel přehrávačů i kompaktní podobu mapování.
 6.5.5 UF4: Konfigurace překrývané projekce a organizace zařízení
 Čtvrtý tok pokrývá případy užití UC6 až UC8 a je určen integrátorovi, který připravuje instalaci typu překrývané projekce popsané v kapitole 3.1.2. Výchozím stavem jsou zapojená zařízení bez konfigurace, cílem je jedna logická zobrazovací plocha synchronně přehrávaná na více výstupech. Tok zachycuje Obrázek 8.
- 
+
 Obrázek 8: Uživatelský tok UF4 – konfigurace překrývané projekce a organizace zařízení (UC6–UC8) (vlastní zpracování)
 Tok je rozdělen do tří fází, které odpovídají vrstvám konceptuálního modelu. V první fázi integrátor uspořádá zobrazovací zařízení do složek podle místností a ověří jejich stav. Ve druhé fázi vytvoří regiony a pomocí mapování k nim přiřadí výřezy obrazových výstupů. Ve třetí fázi regiony spojí do skupiny a na tuto skupinu zacílí vrstvu časové osy. Opakující se smyčka ve druhé fázi zachycuje skutečnost, že mapování překrývané projekce zpravidla vyžaduje několik pokusů, než regiony pokryjí celou plochu.
 Rozdělení konfigurace do jednoho souvislého prostředí s viditelnými vazbami reaguje na ztrátu kontextu při konfiguraci rozdělené do samostatných kroků a oken (BM10), kterou srovnávací analýza zjistila u nástrojů Pixera, Watchout a Arena.
 Pro mapování autor zvolil uzlový (node) graf, ve kterém jsou počítače zobrazeny jako uzly s náhledy svých výstupů a regiony jako uzly se vstupními porty. Mapování se vytváří přetažením spojnice z výstupu do regionu. Oproti formulářovému nastavení má tato forma výhodu v tom, že celá konfigurace je viditelná najednou a vazba „který výstup vysílá který region“ se dá vyčíst přímo z obrazovky. Uživatel si tak nemusí pamatovat nastavení z jiných částí aplikace. Přesný výřez obrazu se následně upravuje tažením obdélníku v panelu Region Selection, číselné hodnoty polohy a rotace jsou dostupné v panelu Details. Tím je zachována přímá manipulace i možnost přesného číselného nastavení, které integrátoři při práci s projekcí potřebují.
 6.5.6 UF5: Zjištění a lokalizace problému v instalaci
 Pátý tok pokrývá případy užití UC9 a UC10 a je určen především technikovi. Uplatní se ale i u obsluhy, která instalaci sleduje během provozu. Výchozí situace je, že v instalaci nastala porucha a uživatel o ní zatím neví. Cílem toku je, aby se o problému dozvěděl, dohledal zařízení, kterého se týká, a posoudil jeho dopad na instalaci. Samotné odstranění poruchy tok záměrně neřeší. Každá porucha vyžaduje individuální postup podle své příčiny a obecný postup by nebyl realistický. Rozhraní ale může zajistit, aby měl technik pro tento postup co nejrychleji správné informace. Tok zachycuje Obrázek 9.
- 
+
 Obrázek 9: Uživatelský tok UF5 – zjištění a lokalizace problému v instalaci (UC9, UC10) (vlastní zpracování)
 Podle respondentů je zjištění problému nejslabším místem současných nástrojů. Některé poruchy se neprojeví žádným upozorněním (BM6) a uživatel na ně přijde až fyzickou kontrolou instalace. Když se upozornění objeví, zpravidla neuvádí konkrétní zařízení ani to, které části instalace porucha ovlivňuje. Návrh proto stav instalace zobrazuje ve třech úrovních podrobnosti. Uživatel může postupovat od obecné informace ke konkrétní, což odpovídá vzoru přehledu a detailu (Tidwell et al., 2020).
 První úrovní je souhrnný stav v horní liště, například „3 / 6 PCs online“ a počet probíhajících distribucí. Lišta je stejná ve všech pracovních prostředích, takže se změna stavu projeví i ve chvíli, kdy uživatel pracuje na časové ose nebo v playlistu a přehled zařízení nemá otevřený. Tato úroveň slouží k zachycení signálu, že je něco v nepořádku. Odpovídá požadavku na okamžitou a trvale dostupnou zpětnou vazbu o stavu systému (Norman, 2013).
@@ -236,89 +285,88 @@ Z uživatelských toků autor odvodil seznam panelů a ovládacích prvků potř
 Wireframy vznikly pro tři pracovní prostředí – Timeline, Mapping a Playlist. Ke každému modelu autor připojil číslované značky a popis jednotlivých oblastí, aby bylo možné návrh posuzovat i bez ústního komentáře. Všechny modely mají rozměr 1920 × 1080 px, který odpovídá typickému monitoru řídicího pracoviště.
 6.6.1 Wireframe 1: Pracovní prostředí Timeline
 První wireframe ověřoval rozvržení prostředí pro přípravu obsahu v čase. Obrazovka vychází ze zaběhlých konvencí profesionálních video softwarů a je rozdělena do šesti oblastí: knihovna médií v levém sloupci (1), náhled výstupu ve středu (2), časová osa ve spodní části přes celou šířku (3), detail vybraného klipu v pravém sloupci (4), přehled přehrávačů (5) a horní lišta s přepínačem pracovních prostředí, vyhledáváním a asistentem (6).
- 
+
 Obrázek 10: Wireframe 1 – pracovní prostředí Timeline s popisem oblastí (vlastní zpracování)
 Hlavní otázkou bylo, kolik prostoru přidělit časové ose a náhledu. Časová osa zabírá celou šířku okna, protože délka klipů a jejich vzájemná návaznost jsou čitelné jen při dostatečném horizontálním měřítku. Náhled je naopak umístěn nad ní ve středu obrazovky, kam podle konvence profesionálních nástrojů směřuje pozornost uživatele. Detail klipu v pravém sloupci obsahuje vlastnosti, které respondenti při práci s časovou osou upravovali nejčastěji: bod začátku a konce, rychlost, režim přehrávání, transformaci, krytí a hlasitost. Již v této fázi model obsahoval u každé položky knihovny místo pro stav distribuce, protože tato informace vyplynula z toku UF1 jako zásadní.
 6.6.2 Wireframe 2: Pracovní prostředí Mapping
 Druhý wireframe ověřoval z hlediska konceptuálního modelu nejdůležitější část návrhu, tedy zobrazení vazeb mezi přehrávači, jejich výstupy a regiony. Levá část obsahuje seznam přehrávačů (1) a detail vybraného přehrávače se síťovými údaji, vytížením grafické karty a seznamem výstupů (2). Střed obrazovky zabírá uzlový graf mapování (3), pod ním je oblast pro výběr výřezu regionu (4) a vpravo detail regionu s rozměry, polohou a rotací (5).
- 
+
 Obrázek 11: Wireframe 2 – pracovní prostředí Mapping s popisem oblastí (vlastní zpracování)
 Pro zobrazení mapování autor zvažoval tři alternativy: tabulku přiřazení výstupů k regionům, prostorový 2D nebo 3D náhled instalace a uzlový graf. Tabulka je kompaktní, ale vztah mezi výstupem a regionem v ní uživatel musí vyčíst z textu, takže nepřináší výhodu oproti stávajícím nástrojům. Prostorový náhled byl ve srovnávací analýze hodnocen pozitivně u nástrojů Pixera a Watchout a respondenti jej zmiňovali v souvislosti s orientací ve velkých instalacích (BM8). Jeho kvalitní provedení však vyžaduje 3D model prostoru, který v běžných galerijních instalacích nemusí být k dispozici. Uzlový graf autor zvolil jako kompromis. Zobrazuje přímo vztahy z konceptuálního modelu, nevyžaduje model prostoru a lze jej doplnit náhledy obsahu na výstupech i na regionech. Prostorovou vizualizaci autor ponechal jako doporučení pro další vývoj (kapitola 6.9).
 6.6.3 Wireframe 3: Pracovní prostředí Playlist
 Třetí wireframe ověřoval, zda lze všechny informace potřebné pro tok UF3 zobrazit na jedné obrazovce bez přepínání. Obsahuje knihovnu médií jako zdroj položek (1), přehled přehrávačů pro kontrolu, že cílová zařízení jsou online a mají soubory (2), kompaktní mapování ukazující, kam vede cílový region (3), náhled výstupu (4), přehled všech časových os a playlistů s rychlým ovládáním (5) a samotný editor playlistu s výběrem cílového regionu a škálování (6).
- 
+
 Obrázek 12: Wireframe 3 – pracovní prostředí Playlist s popisem oblastí (vlastní zpracování)
 Prostředí Playlist je ze všech tří nejhustší, protože kombinuje sedm oblastí. Autor jej přesto ponechal v této podobě, neboť tok UF3 vyžaduje současně kontrolovat obsah, cílový region a stav zařízení. Rozdělení do více obrazovek by uživatele nutilo přepínat kontext, což respondenti u stávajících nástrojů kritizovali. Hustotu informací autor řešil tím, že pomocné panely (přehrávače a mapování) jsou v kompaktní podobě a plnou šířku dostává pouze editor playlistu.
 6.6.4 Revize wireframů
-Autor wireframy revidoval se zadavatelem projektu procházením všech uživatelských toků krok za krokem a kontrolou, zda je pro každý krok na obrazovce k dispozici potřebná informace a ovládací prvek a zda zadavatel s takovým rozvržením souhlasí. Tato kontrola odhalila dva hlavní nedostatky, které se promítly do dalšího kroku návrhu. Zaprvé, žádný z modelů neobsahoval místo pro evidenci zobrazovacích zařízení a tvorbu regionů, které vyžaduje první fáze toku UF4. Zadruhé, wireframe 2 neobsahoval žádný prvek pro převod souborů, ačkoli tok UF1 s ním počítá. 
+Autor wireframy revidoval se zadavatelem projektu procházením všech uživatelských toků krok za krokem a kontrolou, zda je pro každý krok na obrazovce k dispozici potřebná informace a ovládací prvek a zda zadavatel s takovým rozvržením souhlasí. Tato kontrola odhalila dva hlavní nedostatky, které se promítly do dalšího kroku návrhu. Zaprvé, žádný z modelů neobsahoval místo pro evidenci zobrazovacích zařízení a tvorbu regionů, které vyžaduje první fáze toku UF4. Zadruhé, wireframe 2 neobsahoval žádný prvek pro převod souborů, ačkoli tok UF1 s ním počítá.
 6.7 Grafický návrh pracovních prostředí
 Na základě revidovaných drátěných modelů autor vytvořil finální grafický návrh s vysokou věrností (high-fidelity). Jeho účelem bylo ověřit čitelnost informačně hustých panelů, vizuální rozlišení typů objektů a srozumitelnost stavových indikátorů, tedy vlastnosti, které na drátěných modelech posoudit nelze (Sharp et al., 2019). Dalším – ještě důležitějším – účelem bylo jeho použití jako vstup pro tvorbu funkčního prototypu. Grafický návrh byl od počátku skládán z komponent designového systému popsaného v další kapitole 6.8. Jednotlivé panely autor ve Figmě ukládal jako samostatné komponenty a každé pracovní prostředí sestavil z jejich instancí. Změna panelu se tak promítala do všech prostředí, ve kterých se vyskytuje.
 Oproti wireframům prošel návrh několika změnami, které shrnuje Tabulka 12. Většina z nich vyplývá z revize popsané v předchozí kapitole, ostatní vznikly až při převodu wireframů do konkrétní vizuální podoby.
 Tabulka 12: Změny mezi drátěnými modely a grafickým návrhem (vlastní zpracování)
-Změna	Důvod	Vazba
-Nové prostředí Setup s panely Displays a Regions & Feeds	Chybějící místo pro evidenci zařízení, organizaci do místností a tvorbu regionů	UF4; UC6, UC8; BM8, BM10
-Přepínač Preview / Live a akce Take to Live v horní liště	Oddělení přípravy od živého provozu ve všech prostředích	UF0; BM5
-Panel Transcode se sledovanou složkou a náhradou verze	Převod a automatický příjem souborů bez externích nástrojů	UF1, UF2; BM1, BM4
-Souhrnný stav PC a distribuce v horní liště	Viditelnost poruch a distribuce z každého prostředí	UF1, UF5; BM3, BM6
-Stavové štítky médií (Synced, Missing on N PC, průběh)	Dostupnost souborů na přehrávačích na první pohled	UF1; BM3
-Číslo verze média v detailu	Jednoznačná identifikace aktuální verze	UF2; BM2
-Filtry stavů v seznamech PC a zařízení	Rychlé zúžení na problémová zařízení	UF5; UC9
+Změna Důvod Vazba
+Nové prostředí Setup s panely Displays a Regions & Feeds Chybějící místo pro evidenci zařízení, organizaci do místností a tvorbu regionů UF4; UC6, UC8; BM8, BM10
+Přepínač Preview / Live a akce Take to Live v horní liště Oddělení přípravy od živého provozu ve všech prostředích UF0; BM5
+Panel Transcode se sledovanou složkou a náhradou verze Převod a automatický příjem souborů bez externích nástrojů UF1, UF2; BM1, BM4
+Souhrnný stav PC a distribuce v horní liště Viditelnost poruch a distribuce z každého prostředí UF1, UF5; BM3, BM6
+Stavové štítky médií (Synced, Missing on N PC, průběh) Dostupnost souborů na přehrávačích na první pohled UF1; BM3
+Číslo verze média v detailu Jednoznačná identifikace aktuální verze UF2; BM2
+Filtry stavů v seznamech PC a zařízení Rychlé zúžení na problémová zařízení UF5; UC9
 6.7.1 Horní lišta a společné prvky
 Horní lišta je ve všech prostředích shodná. V levé části obsahuje název projektu se stavem uložení, indikátor živého provozu s názvem a časem právě běžící show a přepínač Edits go to Preview / Live s tlačítkem Take to Live. Indikátor živého provozu je zvýrazněn červenou barvou, aby byl rozpoznatelný i periferním viděním. Ve střední části lišty jsou záložky pracovních prostředí s uvedením klávesových zkratek a tlačítko pro přidání vlastního rozvržení. Pravá část obsahuje souhrnný stav přehrávačů, informaci o probíhající distribuci, vyhledávací pole, které otevírá příkazovou paletu, a tlačítko asistenta.
 Společným prvkem všech panelů je záhlaví se záložkami. Na jednom místě obrazovky tak může být několik panelů, mezi kterými uživatel přepíná. V prostředí Timeline například pravý sloupec obsahuje záložky Asset Browser a Details, spodní pravý panel záložky Asset Browser a Transcode. Tento princip umožňuje zachovat přehledné rozvržení i při větším počtu panelů a odpovídá způsobu práce v nástrojích, na které jsou cíloví uživatelé zvyklí (Tidwell et al., 2020).
 6.7.2 Pracovní prostředí Timeline
 Grafický návrh prostředí Timeline (Obrázek 13) zachovává rozvržení z wireframu 1 a doplňuje jej o panel Transcode. Knihovna médií v levém sloupci rozlišuje typy obsahu (video, audio, statické obrázky a playlisty) ikonou a náhledem. U každého souboru zobrazuje rozlišení, snímkovou frekvenci, kodek a velikost a ve stavovém štítku jeho dostupnost na přehrávačích. Na obrázku je patrná situace, kdy se jeden soubor právě distribuuje (40 %), jiný je dostupný na všech přehrávačích a zvukový soubor na jednom přehrávači chybí. Složka s chybějícím souborem je označena i v případě, že je sbalená, takže problém zůstává viditelný.
- 
+
 Obrázek 13: Grafický návrh pracovního prostředí Timeline (vlastní zpracování)
 Časová osa ve spodní části zobrazuje vrstvy s nastavením krytí a hlasitosti, ikonami viditelnosti a zámku a klipy jako bloky, jejichž délka odpovídá délce v čase. Nad osou jsou ovládací prvky přehrávání, aktuální čas a čas do příštího cue bodu, který respondenti při odbavování potřebují sledovat. Vybraný klip je zvýrazněn rámečkem a jeho vlastnosti se zobrazí v panelu Details vpravo, včetně informace o zdrojovém souboru a jeho verzi. Barevně odlišené klipy na obrázku ilustrují stavy, které designový systém pro klipy definuje, například klip s chybějícím zdrojovým souborem. Panel Canvas zobrazuje obsah na jednotlivých regionech a skupinách regionů a umožňuje přepnout mezi editorem pro transformaci médií anebo hranic regionů.
 6.7.3 Pracovní prostředí Mapping
 Prostředí Mapping (Obrázek 14) zachovává strukturu wireframu 2. Panel přehrávačů vlevo je uspořádán do složek podle místností a funkcí. U každého přehrávače zobrazuje IP adresu, stavový štítek a podle stavu buď vytížení grafické karty s teplotou, nebo čas posledního spojení. Počet přehrávačů offline je uveden i v záhlaví složky, takže je patrný i ve sbaleném stavu. Detail vybraného přehrávače obsahuje akce Identify a Restart, síťové a systémové údaje, dlaždice s aktuálními hodnotami vytížení, paměti, teploty a kódování videa, průběhové grafy za poslední minutu a seznam výstupů s regiony, na které jsou mapovány.
- 
+
 Obrázek 14: Grafický návrh pracovního prostředí Mapping (vlastní zpracování)
 Uzlový graf ve středu obrazovky zobrazuje přehrávače jako uzly s náhledem obrazu na každém výstupu a regiony jako uzly se vstupními porty. Skupina regionů je zobrazena jako jeden uzel s vnořenými regiony, takže je zřejmé, že regiony tvoří jednu plochu. Barevné odlišení štítků PC, Region a Region Group odpovídá typovým barvám designového systému. Spojnice vybraného objektu jsou zvýrazněny, což uživateli umožňuje sledovat cestu signálu od výstupu k ploše. Výstup s geometrickou korekcí je označen štítkem Warped, aby bylo zřejmé, že obraz neodpovídá výstupu jedna ku jedné.
 6.7.4 Pracovní prostředí Playlist
 Prostředí Playlist (Obrázek 15) odpovídá wireframu 3. Editor playlistu v pravé části zobrazuje název a celkovou délku playlistu, ovládání přehrávání s průběhem aktuální položky a nastavení smyčky. Pod ním je výběr cílového regionu a režimu škálování a číslovaný seznam položek s náhledem, parametry a délkou. U statických obrázků je uvedena doba zobrazení. Právě přehrávaná položka je zvýrazněna barvou a vlastním průběhovým pruhem, takže obsluha vidí, kde se sekvence nachází. Úchyty u položek naznačují, že pořadí lze měnit přetažením.
- 
+
 Obrázek 15: Grafický návrh pracovního prostředí Playlist (vlastní zpracování)
 Panel Timelines & Playlists v pravém horním rohu zobrazuje všechny časové osy a playlisty projektu s typovým označením, ovládáním a aktuálním časem. Obsluha tak může spouštět a zastavovat různé sekvence bez nutnosti je otevírat, což odpovídá požadavku respondentů na co nejjednodušší odbavování během živého provozu. Levá část obrazovky obsahuje knihovnu médií a přehled přehrávačů, střed kompaktní mapování a náhled výstupu cílového regionu.
 6.7.5 Pracovní prostředí Setup
 Prostředí Setup (Obrázek 16) vychází z prostředí Mapping, se kterým sdílí uzlový graf, výběr výřezu regionu a detail regionu. Levou část však místo přehledu přehrávačů tvoří dva nové panely. Panel Displays eviduje zobrazovací zařízení, tedy projektory, obrazovky a LED stěny, uspořádané do složek podle místností (Hall A, Lobby, Hall B). U každého zařízení uvádí jeho rozlišení, počítač a výstup, ze kterého je napájeno, a region, na který je přiřazeno. Barevný proužek u zařízení odpovídá barvě jeho skupiny. Panel Regions & Feeds zobrazuje regiony a skupiny regionů s jejich rozlišením, zdrojovými zařízeními a právě přehrávaným obsahem. Štítkem LIVE odlišuje regiony, na kterých se obsah právě vysílá, od regionů dostupných pouze v náhledu.
- 
+
 Obrázek 16: Grafický návrh pracovního prostředí Setup (vlastní zpracování)
 Prostředí Setup tak zpřístupňuje celou cestu z konceptuálního modelu na jedné obrazovce: od zobrazovacího zařízení v konkrétní místnosti přes výstup počítače až po region a skupinu regionů, na kterou se adresuje obsah. Organizace do místností s počty zařízení a souhrnným stavem ve složce odpovídá případu užití UC8, který žádný ze srovnávaných nástrojů nepodporoval.
 6.7.6 Stavové indikátory a zpětná vazba
 Velká část grafického návrhu se týkala podoby stavových indikátorů, protože právě na nich stojí odpovědi na bolestivá místa BM3, BM6 a BM12. Autor stanovil, že každý stav musí být sdělen nejméně dvěma způsoby, tedy barvou a textem, případně ikonou, aby byl rozpoznatelný i bez barevného vidění a při rychlém pohledu. Stav je navíc vždy zobrazen u objektu, kterého se týká, a souhrnně také o úroveň výš, ve složce a v horní liště. Uživatel tak může postupovat od souhrnné informace k detailu, což odpovídá vzoru přehledu a detailu (Tidwell et al., 2020). Podobu stavových indikátorů v knihovně médií, seznamu přehrávačů a frontě převodu ukazuje Obrázek 17.
- 	 	 
 
 Obrázek 17: Stavové indikátory v panelech PCs, Transcode a Asset Browser (vlastní zpracování)
 6.7.7 Příkazová paleta
 Příkazová paleta (Obrázek 18) je překryvné okno vyvolané klávesovou zkratkou ctrl+K nebo kliknutím do vyhledávacího pole v horní liště. Obsahuje vyhledávací pole a výsledky rozdělené do tří skupin. Doporučené akce se mění podle kontextu, na obrázku jde o přechod do prostředí Mapping a dotaz na asistenta. Obecné příkazy zahrnují nahrání souboru, vytvoření playlistu či složky, přepnutí výstavního režimu nebo restart přehrávače. Skupina Jump to obsahuje konkrétní objekty projektu, tedy regiony, přehrávače a média, na které lze přímo přejít. U příkazů jsou uvedeny jejich klávesové zkratky, takže paleta zároveň slouží k jejich učení. Spodní lišta zobrazuje ovládání klávesnicí a možnost předat dotaz asistentovi.
- 
+
 Obrázek 18: Grafický návrh příkazové palety (vlastní zpracování)
 Paleta zrychluje práci zkušených uživatelů, kteří preferují klávesnici, a zároveň nabízí vyhledávání funkcí uživatelům, kteří nevědí, ve kterém panelu se příslušná funkce nachází. Představuje tak jednu z forem postupného odkrývání funkcí. Pokročilé operace nemusí být trvale viditelné, ale zůstávají dosažitelné jedním vyhledáním (Forsey et al., 2024; Liu & Sra, 2025).
 6.7.8 AI Asistent
 AI Asistent lze otevřít v libovolného prostředí jako další panel (Obrázek 19). V úvodu nabízí příklady dotazů vztahujících se k aktuálnímu projektu, například proč je konkrétní přehrávač offline nebo jak namapovat výstup na region. Na obrázku je zachycen scénář navazující na tok UF5 – uživatel se ptá na chybějící zvukový soubor a asistent vysvětlí, že soubor chybí na přehrávači, který je dvanáct minut offline, a nabídne akce Redistribute when online a Show PC. Nad vstupním polem je uveden kontext, ve kterém asistent odpovídá, tedy aktuální prostředí a časová osa.
- 
+
 Obrázek 19: Grafický návrh pracovního prostředí Timeline s otevřeným panelem asistenta (vlastní zpracování)
 Návrh asistenta se řídí principem transparentní automatizace z kapitoly 5.3. Asistent vysvětluje stav systému a navrhuje akce, ale nikdy je neprovádí sám. Každá navržená akce je zobrazena jako tlačítko, které musí uživatel potvrdit, a odkazuje na objekt, kterého se týká, takže uživatel může návrh ověřit ve standardním rozhraní. Asistent tím nenahrazuje standardní ovládací prvky, ale zkracuje cestu od otázky k diagnostice, což je podstatné zejména v situacích pod časovým tlakem.
 6.8 Vizuální styl a designový systém
 Pro zajištění konzistence jednotlivých pracovních prostředí autor navrhl základ designového systému, který vychází z principů popsaných v kapitole 1.5. Jeho účelem je sjednotit vzhled a chování opakovaně používaných komponent a usnadnit další rozšiřování rozhraní.
-Vizuální styl aplikace vychází z prostředí profesionálních nástrojů pro práci s audiovizuálním obsahem. Základem je tmavé barevné schéma, které umožňuje odlišit pracovní prostředí od samotného náhledu přehrávaného obsahu. Tmavé schéma také vychází z faktu, že režijní prostory při živých akcí jsou často ve tmě a světlé schéma by uživatele oslňovalo.  Jednotlivé panely jsou od sebe odděleny jemnými hranicemi a rozdíly v odstínech podkladových ploch. Modrá barva slouží především pro zvýraznění aktivního panelu, aktuálního výběru a hlavních interakcí.
- 
+Vizuální styl aplikace vychází z prostředí profesionálních nástrojů pro práci s audiovizuálním obsahem. Základem je tmavé barevné schéma, které umožňuje odlišit pracovní prostředí od samotného náhledu přehrávaného obsahu. Tmavé schéma také vychází z faktu, že režijní prostory při živých akcí jsou často ve tmě a světlé schéma by uživatele oslňovalo. Jednotlivé panely jsou od sebe odděleny jemnými hranicemi a rozdíly v odstínech podkladových ploch. Modrá barva slouží především pro zvýraznění aktivního panelu, aktuálního výběru a hlavních interakcí.
+
 Obrázek 20: Využité modré barvy jako akcentu v navigačních prvcích (vlastní zpracování)
 Významnou roli hraje také barevné rozlišení provozních stavů. Dostupná zařízení jsou označena zelenou barvou, upozornění a nestandardní stavy žlutou a nedostupná zařízení nebo chyby červenou. Barevné označení je doplněno textovými popisky a ikonami, aby bylo možné jednotlivé stavy rozpoznat jednoznačně a nezávisle pouze na barevném rozlišení.
- 
+
 Obrázek 21: Stavy položky PC (vlastní zpracování)
-Komponenty designového systému zahrnují zejména navigační prvky, panely, tlačítka, formulářová pole, seznamy, stavové indikátory, dialogy a ovládací prvky pro práci s mediálním obsahem. Specifickou skupinu tvoří komponenty používané v časové ose, například klipy, vrstvy a ukazatel aktuální pozice přehrávání. 
-  
+Komponenty designového systému zahrnují zejména navigační prvky, panely, tlačítka, formulářová pole, seznamy, stavové indikátory, dialogy a ovládací prvky pro práci s mediálním obsahem. Specifickou skupinu tvoří komponenty používané v časové ose, například klipy, vrstvy a ukazatel aktuální pozice přehrávání.
+
 Obrázek 22: Panel Timeline (vlastní zpracování)
 Vedle základního vzhledu jsou definovány také stavy jednotlivých komponent. U přehrávacích zařízení se jedná například o stavy online, offline a upozornění. Mediální soubory mohou být označeny jako synchronizované nebo chybějící na konkrétním zařízení. Klipy v časové ose rozlišují výběr, přehrávání a další stavy související s jejich průběhem. Jednotlivé stavy se promítají do vizuální podoby komponent tak, aby uživatel mohl důležité informace rozpoznat již při rychlém pohledu na pracovní plochu.
-Součástí pravidel je také chování interaktivních prvků. Návrh zohledňuje jejich výchozí, aktivní, neaktivní a další relevantní stavy, způsob zvýraznění při výběru a konzistentní umístění ovládacích prvků. 
+Součástí pravidel je také chování interaktivních prvků. Návrh zohledňuje jejich výchozí, aktivní, neaktivní a další relevantní stavy, způsob zvýraznění při výběru a konzistentní umístění ovládacích prvků.
 Autor ve Figmě rozdělil designový systém do šesti částí: barvy, typografie, rozestupy a zaoblení, ikonografie, komponenty a panely. Jako výchozí bod autor použil sadu ikon z knihovny Lucide Icons (Lucide Icons, 2026).
 Barevná paleta rozlišuje tři skupiny barev. Neutrální barvy tvoří odstíny šedé pro pozadí, panely, ohraničení a text. Typové barvy odlišují druhy objektů, například přehrávače, regiony, skupiny regionů, časové osy a playlisty, a promítají se do štítků, barevných proužků ve skupinách a vrstev časové osy. Stavové barvy jsou vyhrazeny pro provozní stavy: zelená pro dostupnost, žlutá pro upozornění, červená pro chybu a živý výstup a modrá pro aktivní prvky a probíhající operace. Typografická stupnice obsahuje několik velikostí s důrazem na čitelnost malého písma v informačně hustých panelech.
- 
+
 Obrázek 23: Designový systém – barvy (vlastní zpracování)
- 
+
 Obrázek 24: Designový systém – typografie (vlastní zpracování)
 6.9 Shrnutí návrhu
 Autor ve fázi Develop převedl zjištění z analýzy a syntézy do návrhu rozhraní. Nejprve sestavil konceptuální model objektů instalace, který odděluje fyzickou vrstvu přehrávačů, výstupů a zobrazovacích zařízení od logické vrstvy regionů a jejich skupin. Na tomto modelu postavil informační architekturu se čtyřmi výchozími pracovními prostředími, která jsou složena z opakovaně použitelných panelů. Prioritní případy užití rozpracoval do šesti uživatelských toků. Z nich odvodil wireframy, které po revizi dopracoval do grafického návrhu s vlastním designovým systémem.
