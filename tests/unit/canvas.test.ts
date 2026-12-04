@@ -4,6 +4,7 @@ import { fitDistance, fitOrtho, groupPoses, mediaSize, placeRightOf, poseMatrix,
 import { seedProject } from '../../src/core/seed'
 import { groupSlice } from '../../src/core/resolve'
 import { identity, type Transform } from '../../src/core/model'
+import { addRegion, addToTargetLayer, groupRegions, regionWorld, ungroup } from '../../src/modules/canvas/ops'
 
 const P = (x: number, y: number, z: number, ry = 0): Transform => ({ pos: { x, y, z }, rot: { x: 0, y: ry, z: 0 }, scale: { x: 1, y: 1, z: 1 } })
 const apply = (m: number[], s: number, t: number) => [m[0] * s + m[1] * t + m[2], m[3] * s + m[4] * t + m[5]]
@@ -89,5 +90,48 @@ describe('content UVs', () => {
     const t = identity(); t.rot.z = 90
     const m = uvMatrix(FULL, 1000, 1000, { w: 1000, h: 1000 }, t)
     close(apply(m, 1, 0.5), [0.5, 0]) // surface right → media bottom
+  })
+})
+
+describe('document ops', () => {
+  test('group → ungroup round-trips world placement', () => {
+    const doc = seedProject()
+    const before = regionWorld(doc, 'r_left')!
+    ungroup(doc, 'g_stena')
+    expect(doc.timelines[0].layers[0].target).toBeNull() // layers lose the dissolved group as target
+    const gid = groupRegions(doc, ['r_right', 'r_left', 'r_center'])!
+    const g = doc.groups.find((x) => x.id === gid)!
+    expect(g.regionIds).toEqual(['r_left', 'r_center', 'r_right'])
+    const after = regionWorld(doc, 'r_left')!
+    close([after.pos.x, after.pos.y, after.pos.z], [before.pos.x, before.pos.y, before.pos.z])
+  })
+  test('regrouping all members of a group drops the emptied group', () => {
+    const doc = seedProject()
+    groupRegions(doc, ['r_left', 'r_center', 'r_right', 'r_1'])
+    expect(doc.groups.some((g) => g.id === 'g_stena')).toBe(false)
+    expect(regionWorld(doc, 'r_1')!.pos.x).toBeCloseTo(-4.5)
+    expect(regionWorld(doc, 'r_center')!.pos.y).toBeCloseTo(1.6)
+  })
+  test('addRegion places a 1920×1080 region right of everything, or at the end of a group', () => {
+    const doc = seedProject()
+    const id = addRegion(doc)
+    const r = doc.regions.find((x) => x.id === id)!
+    expect([r.width, r.height, r.groupId]).toEqual([1920, 1080, null])
+    expect(r.pose.pos.x).toBeCloseTo(4.5 + 0.96 + 0.2 + 0.96)
+    const m = addRegion(doc, 'g_stena')
+    expect(doc.groups[0].regionIds.at(-1)).toBe(m)
+    expect(doc.regions.find((x) => x.id === m)!.pose.pos.x).toBeCloseTo(1.92 + 1.92)
+  })
+  test('drop to timeline reuses the layer targeting the region, else creates one at the top', () => {
+    const doc = seedProject()
+    const a = addToTargetLayer(doc, 'tl_main', { kind: 'region', id: 'r_1' }, { kind: 'asset', id: 'a_logo' }, 135)
+    expect([a.created, a.layerId]).toEqual([false, 'l3'])
+    const b = addToTargetLayer(doc, 'tl_main', { kind: 'region', id: 'r_tv' }, { kind: 'asset', id: 'a_logo' }, 10)
+    expect(b.created).toBe(true)
+    expect(doc.timelines[0].layers[0].id).toBe(b.layerId)
+    expect(doc.regions.find((x) => x.id === 'r_tv')!.feed).toBeNull() // feed XOR layer
+    expect(b.replaced.length).toBe(1)
+    const c = doc.timelines[0].clips.find((x) => x.id === b.clipId)!
+    expect([c.start, c.out]).toEqual([10, 20])
   })
 })
