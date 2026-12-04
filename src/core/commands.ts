@@ -29,7 +29,7 @@ export interface Command {
   /** separator group inside context menus */
   menuSection?: number
   /** ask for an entity before running (palette second step) */
-  pick?: { kind: EntityKind; placeholder: string }
+  pick?: { kind: EntityKind; placeholder: string; filter?: (ref: EntityRef) => boolean }
   /** hidden from palette (context-menu-only or internal) */
   hidden?: boolean
   when?: (ctx: CommandCtx) => boolean

@@ -35,7 +35,7 @@ const sectioned = computed(() => items.value.map((it, i) => ({ ...it, sep: i > 0
             </ContextMenuSubTrigger>
             <ContextMenuPortal>
               <ContextMenuSubContent class="z-[121] max-h-80 min-w-44 overflow-auto rounded-md border border-muted bg-surface p-1 shadow-2xl text-md">
-                <ContextMenuItem v-for="e in listEntities(pj.doc, it.cmd.pick.kind)" :key="e.ref.kind + e.ref.id" class="flex h-6 items-center gap-2 rounded-xs px-2 outline-none data-[highlighted]:bg-accent"
+                <ContextMenuItem v-for="e in listEntities(pj.doc, it.cmd.pick.kind).filter((x) => !it.cmd.pick!.filter || it.cmd.pick!.filter(x.ref))" :key="e.ref.kind + e.ref.id" class="flex h-6 items-center gap-2 rounded-xs px-2 outline-none data-[highlighted]:bg-accent"
                   @select="runCommand(it.cmd.id, entity, { picked: e.ref })">
                   <span class="flex-1 truncate">{{ e.name }}</span><span v-if="e.hint" class="text-sm opacity-60">{{ e.hint }}</span>
                 </ContextMenuItem>
