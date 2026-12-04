@@ -24,7 +24,8 @@ export const useRuntime = defineStore('runtime', () => {
   const transcode = ref<TranscodeJob[]>(seedTranscodeJobs())
   /** transports, keyed "timeline:id" | "playlist:id" | "region:id" | "group:id" */
   const play = reactive<Record<string, PlayState>>({
-    'timeline:tl_main': { playing: true, time: 135, rate: 1 },
+    // mid-show: Forest spans Stěna, Particles over Finale on Region 1
+    'timeline:tl_main': { playing: true, time: 100, rate: 1 },
     'playlist:pl_lobby': { playing: true, time: 60, rate: 1 },
   })
   /** which timeline the toolbar's LIVE pill reports */
