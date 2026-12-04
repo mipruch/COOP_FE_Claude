@@ -75,7 +75,7 @@ function entityIcon(ref: EntityRef): Component {
 }
 const STATUS = { online: 'Online', warning: 'Warning', offline: 'Offline', booting: 'Restarting' }
 function entityHint(ref: EntityRef, base?: string): string {
-  if (ref.kind === 'pc') return `PC · ${STATUS[rt.pcStatus(ref.id)]}`
+  if (ref.kind === 'pc') return `PC · ${STATUS[rt.pcStatus(ref.id)]}${base ? ` · ${base}` : ''}` // base = IP (listEntities)
   if (ref.kind === 'asset') { const k = byId(pj.doc.assets, ref.id)?.kind; return k === 'image' ? 'Image' : `${k === 'audio' ? 'Audio' : 'Video'} asset` }
   if (ref.kind === 'region') return `Region${base ? ` · ${base}` : ''}`
   return KIND_LABEL[ref.kind]
