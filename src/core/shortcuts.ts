@@ -48,7 +48,7 @@ export function installShortcuts(getFocusedPanel: () => string) {
     for (const c of cands as Command[]) {
       const specs = Array.isArray(c.shortcut) ? c.shortcut : [c.shortcut!]
       if (!specs.some((s) => matches(s, e))) continue
-      if (c.scope && !panel.startsWith(c.scope)) continue
+      if (c.scope && panel !== c.scope && !panel.startsWith(c.scope + ':')) continue
       if (typing && !(e.metaKey || e.ctrlKey) && !specs.some((s) => s.startsWith('escape'))) continue
       if (typing && (e.metaKey || e.ctrlKey) && ['z', 'a', 'c', 'v', 'x'].includes(e.key.toLowerCase())) continue // native text editing
       if (!isEnabled(c, ctx)) continue
