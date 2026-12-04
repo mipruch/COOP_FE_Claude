@@ -29,7 +29,7 @@ export interface Command {
   /** separator group inside context menus */
   menuSection?: number
   /** ask for an entity before running (palette second step) */
-  pick?: { kind: EntityKind; placeholder: string }
+  pick?: { kind: EntityKind; placeholder: string; filter?: (ref: EntityRef) => boolean }
   /** fixed value list (context submenu, e.g. playback mode / speed / layer); run gets `ctx.args.choice` */
   choices?: (ctx: CommandCtx) => { id: string; label: string; hint?: string; checked?: boolean }[]
   /** hidden from palette (context-menu-only or internal) */
