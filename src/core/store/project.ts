@@ -6,7 +6,10 @@ import { computed, ref, shallowRef, toRaw, triggerRef } from 'vue'
 import type { Id, ProjectDoc } from '../model'
 import { seedProject } from '../seed'
 
-const clone = <T>(x: T): T => structuredClone(toRaw(x))
+// JSON round-trip, not structuredClone: Vue 3.5 reactive-array methods (filter/map/…) return reactive
+// proxies, so `d.xs = d.xs.filter(…)` leaves proxies inside the raw doc and structuredClone throws.
+// The document is plain JSON data by contract.
+const clone = <T>(x: T): T => JSON.parse(JSON.stringify(toRaw(x)))
 const HISTORY = 100
 const COLLECTIONS = ['assets', 'folders', 'timelines', 'playlists', 'pcs', 'displays', 'regions', 'groups', 'mappings'] as const
 
