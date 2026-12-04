@@ -3,7 +3,7 @@
 import { reactive } from 'vue'
 import { useProject } from '@/core/store/project'
 import { useRuntime } from '@/core/store/runtime'
-import { answer, suggestPrompts, type Answer, type AskState } from './intents'
+import { answer, type Answer, type AskState } from './intents'
 
 export interface Msg extends Partial<Answer> {
   id: number
@@ -12,7 +12,6 @@ export interface Msg extends Partial<Answer> {
   /** words revealed so far (assistant, while streaming) */
   shown?: string
   streaming?: boolean
-  suggestions?: string[]
   /** action indexes the user already ran (shown as done, never auto-run) */
   ran?: number[]
 }
@@ -52,7 +51,6 @@ export async function ask(q: string) {
   }
   msg.shown = a.text
   msg.streaming = false
-  msg.suggestions = suggestPrompts(askState(), chat.messages.filter((m) => m.role === 'user').map((m) => m.text))
 }
 
 export function clearChat() {

@@ -37,6 +37,8 @@ function run(m: Msg, i: number) {
 }
 
 const greeting = computed(() => suggestPrompts(askState()))
+/** follow-ups under the latest answer, recomputed live so they never suggest what was just done */
+const followUps = computed(() => suggestPrompts(askState(), chat.messages.filter((m) => m.role === 'user').map((m) => m.text)))
 const context = computed(() => {
   const ws = [...WORKSPACES, ...customWorkspaces.value].find((w) => w.id === rt.workspace)?.label ?? rt.workspace
   const sel = rt.primary && findEntity(pj.doc, rt.primary)?.name
@@ -95,8 +97,8 @@ onMounted(() => input.value?.focus())
                 </button>
               </div>
             </div>
-            <div v-if="mi === chat.messages.length - 1 && m.suggestions?.length" class="flex flex-col items-start gap-1">
-              <button v-for="s in m.suggestions" :key="s" type="button" data-testid="assistant-suggestion"
+            <div v-if="mi === chat.messages.length - 1 && !chat.thinking && followUps.length" class="flex flex-col items-start gap-1">
+              <button v-for="s in followUps" :key="s" type="button" data-testid="assistant-suggestion"
                 class="flex items-center gap-1.5 rounded-sm border border-muted bg-surface px-2 py-1 text-sm text-fg-muted hover:text-fg hover:border-accent-border hover:bg-accent-subtle" @click="send(s)">
                 <ArrowRight :size="12" class="shrink-0" />{{ s }}
               </button>

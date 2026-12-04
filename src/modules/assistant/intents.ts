@@ -321,7 +321,7 @@ export function mapAnswer(s: AskState, q: string): Answer {
   const notes: string[] = []
   if (replaced.length) notes.push(`This replaces its current mapping to ${list(replaced)}.`)
   if (out.width !== region.width || out.height !== region.height) notes.push(`The output is ${out.width}×${out.height} but the region is ${region.width}×${region.height}, so it will be scaled.`)
-  if (status(s, pc.id) !== 'online') notes.push(`${pc.name} is ${status(s, pc.id)}, so the picture appears once it is healthy.`)
+  if (status(s, pc.id) !== 'online') notes.push(`${pc.name} currently ${status(s, pc.id) === 'warning' ? 'reports a warning' : `is ${status(s, pc.id)}`}, so check it before relying on this output.`)
   return {
     text: `Proposed mapping: ${pc.name} · ${out.name} → ${region.name}${group ? ` (first free region of ${group.name})` : ''}. ${notes.join(' ')}${previewNote(s)} Nothing has changed yet.`,
     card: { title: `${pc.name} · ${out.name} → ${region.name}`, badge: { tone: 'accent', label: 'Proposal' } },
