@@ -1,6 +1,6 @@
 // Pure mapping-graph helpers: the store (ProjectDoc) is authoritative, Vue Flow nodes/edges are derived here.
 import type { Edge, Node } from '@vue-flow/core'
-import type { EntityRef, Id, PCStatus, ProjectDoc } from '@/core/model'
+import type { EntityRef, Id, PCStatus, ProjectDoc, Rect } from '@/core/model'
 import { byId } from '@/core/resolve'
 
 export type GraphKind = 'pc' | 'region' | 'group'
@@ -107,4 +107,36 @@ export function signalPath(doc: ProjectDoc, ref: EntityRef | null): { nodes: Set
   const edges = new Set<string>()
   for (const m of doc.mappings.filter(pred)) { edges.add(m.id); nodes.add(`pc:${m.pcId}`); nodes.add(targetNode(doc, m.regionId)) }
   return { nodes, edges }
+}
+
+// ---------- crop rectangle editing (Region Selection) ----------
+export type CropHandle = 'move' | 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw'
+const SNAPS = [0, 1 / 3, 1 / 2, 2 / 3, 1]
+const MIN = 0.02
+const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))
+export const snap = (v: number, tol = 0.015) => SNAPS.find((s) => Math.abs(v - s) < tol) ?? v
+
+/** new crop after dragging `h` by (dx, dy) (normalised). Edges snap to 0, ⅓, ½, ⅔, 1; `keepAspect` keeps w:h. */
+export function dragCrop(r0: Rect, h: CropHandle, dx: number, dy: number, keepAspect = false, tol = 0.015): Rect {
+  if (h === 'move') {
+    let x = clamp(r0.x + dx, 0, 1 - r0.w), y = clamp(r0.y + dy, 0, 1 - r0.h)
+    x = snap(x, tol) !== x ? snap(x, tol) : snap(x + r0.w, tol) - r0.w
+    y = snap(y, tol) !== y ? snap(y, tol) : snap(y + r0.h, tol) - r0.h
+    return { x, y, w: r0.w, h: r0.h }
+  }
+  let x0 = r0.x, y0 = r0.y, x1 = r0.x + r0.w, y1 = r0.y + r0.h
+  if (h.includes('w')) x0 = snap(clamp(x0 + dx, 0, x1 - MIN), tol)
+  if (h.includes('e')) x1 = snap(clamp(x1 + dx, x0 + MIN, 1), tol)
+  if (h.includes('n')) y0 = snap(clamp(y0 + dy, 0, y1 - MIN), tol)
+  if (h.includes('s')) y1 = snap(clamp(y1 + dy, y0 + MIN, 1), tol)
+  if (keepAspect && r0.h > 0) {
+    const ratio = r0.w / r0.h
+    if (h === 'n' || h === 's') { const w = Math.min((y1 - y0) * ratio, 1 - x0); x1 = x0 + w; if (h === 'n') y0 = y1 - w / ratio; else y1 = y0 + w / ratio }
+    else {
+      const hh = Math.min((x1 - x0) / ratio, h.includes('n') ? y1 : 1 - y0)
+      if (h.includes('n')) y0 = y1 - hh; else y1 = y0 + hh
+      if (h.includes('w')) x0 = x1 - hh * ratio; else x1 = x0 + hh * ratio
+    }
+  }
+  return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }
 }

@@ -1,8 +1,24 @@
 import { describe, expect, test } from 'bun:test'
 import { seedProject } from '../../src/core/seed'
-import { autoLayout, buildEdges, buildNodes, canConnect, mismatchOf, signalPath, targetNode } from '../../src/modules/mapping/graph'
+import { autoLayout, buildEdges, buildNodes, canConnect, dragCrop, mismatchOf, signalPath, targetNode } from '../../src/modules/mapping/graph'
 
 const online = () => 'online' as const
+
+describe('crop editing', () => {
+  const full = { x: 0, y: 0, w: 1, h: 1 }
+  test('edges snap to ½ and ⅓, stay inside the frame', () => {
+    expect(dragCrop(full, 'e', -0.49, 0).w).toBe(0.5)
+    expect(dragCrop(full, 'w', 0.34, 0).x).toBeCloseTo(1 / 3)
+    expect(dragCrop(full, 'se', 0.5, 0.5)).toEqual(full)
+    const r = dragCrop({ x: 0.2, y: 0.2, w: 0.3, h: 0.3 }, 'move', 0.9, -0.9)
+    expect(r).toEqual({ x: 0.7, y: 0, w: 0.3, h: 0.3 })
+  })
+  test('shift keeps aspect', () => {
+    const r = dragCrop(full, 'se', -0.4, 0, true)
+    expect(r.w / r.h).toBeCloseTo(1)
+    expect(r.w).toBeCloseTo(0.6)
+  })
+})
 
 describe('mapping graph', () => {
   test('nodes: PCs left, groups collapse their member regions', () => {
