@@ -34,7 +34,10 @@ export function setTarget(tlId: Id, layerId: Id, target: Layer['target']) {
   let replaced: string[] = []
   const layer = byId(byId(pj.doc.timelines, tlId)?.layers ?? [], layerId)
   pj.commit(`Route ${layer?.name ?? 'layer'} to ${targetName(pj.doc, target)}`, (d) => { replaced = setLayerTarget(d, tlId, layerId, target).replaced })
-  if (replaced.length) rt.toast({ kind: 'warning', title: `${targetName(pj.doc, target)} was fed by ${replaced.join(', ')} — replaced`, action: { label: 'Undo', run: () => pj.undo() } })
+  // entries read "<region>: <source>"; drop the prefix when it is the target itself ("TV was fed by Lobby Loop")
+  const name = targetName(pj.doc, target)
+  const what = replaced.map((r) => (r.startsWith(`${name}: `) ? r.slice(name.length + 2) : r))
+  if (replaced.length) rt.toast({ kind: 'warning', title: `${name} was fed by ${what.join(', ')} — replaced`, action: { label: 'Undo', run: () => pj.undo() } })
 }
 
 export function newLayer(tl: Timeline, at = tl.layers.length): Layer {
