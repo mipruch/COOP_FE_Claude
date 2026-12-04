@@ -24,7 +24,7 @@ export interface Coop {
     renaming: unknown
     [k: string]: unknown
   }
-  pj: { doc: ProjectDoc; liveDoc: ProjectDoc; mode: 'live' | 'preview'; pending: string[]; canUndo: boolean; [k: string]: unknown }
+  pj: { doc: ProjectDoc; liveDoc: ProjectDoc; mode: 'live' | 'preview'; pending: string[]; canUndo: boolean; undoLabel: string; [k: string]: unknown }
   /** resolveSignal(liveDoc, pcStatus): what the outputs show right now */
   signal: () => Signal
   run: (id: string, target?: { kind: string; id: string } | null, args?: Record<string, unknown>) => unknown
