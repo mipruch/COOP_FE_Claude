@@ -18,7 +18,7 @@ test('playlist → target region: plays LIVE there, undo restores', async ({ pag
   await expect(page.getByTestId('playlist-plays-on')).toContainText('Stěna · LIVE')
   // the layers of Main Show that used Stěna were replaced: one region shows one source
   await poll(page, (c) => c.pj.doc.timelines[0].layers.filter((l) => l.target?.id === 'g_stena').length).toBe(0)
-  await poll(page, (c) => ['r_left', 'r_center', 'r_right'].map((r) => c.signal().regions[r].feeds.map((f) => f.source.id).join())).toEqual(['pl_preshow', 'pl_preshow', 'pl_preshow'])
+  await poll(page, (c) => ['r_left', 'r_center', 'r_right'].map((r) => c.signal().regions[r].feeds.map((f) => (f.via === 'feed' ? f.source.id : f.timelineId)).join())).toEqual(['pl_preshow', 'pl_preshow', 'pl_preshow'])
   await expect(page.getByTestId('playlist-preflight')).toHaveCount(0) // both PCs online, every file copied
 
   // re-target: only one place at a time
