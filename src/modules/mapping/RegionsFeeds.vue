@@ -116,7 +116,7 @@ const selectedRegions = computed(() => rt.selection.filter((s) => s.kind === 're
               <div class="flex items-center gap-1.5 text-md font-strong"><span class="size-2 shrink-0 rounded-xs bg-node-group" /><InlineName :entity="{ kind: 'group', id: g.id }" :name="g.name" /></div>
               <div class="truncate text-sm text-fg-muted tabular">{{ groupSize(pj.doc, g.id).width }}×{{ groupSize(pj.doc, g.id).height }} · {{ members.length }} regions</div>
             </div>
-            <div class="flex w-[42%] shrink-0 flex-col items-end gap-1">
+            <div class="flex max-w-[42%] shrink-0 flex-col items-end gap-1">
               <Pill v-if="groupLive(g.id)" tone="danger" dot>LIVE</Pill>
               <span v-else-if="groupWarnings(g.id).length" :title="groupWarnings(g.id).join('\n')"><TriangleAlert :size="12" class="text-warning" /></span>
               <span v-if="feedOf({ kind: 'group', id: g.id }).preview" class="max-w-full truncate text-sm text-accent" :title="`Live: ${feedOf({ kind: 'group', id: g.id }).text}`">Preview: {{ feedOf({ kind: 'group', id: g.id }).preview }}</span>
@@ -133,7 +133,7 @@ const selectedRegions = computed(() => rt.selection.filter((s) => s.kind === 're
                 <div class="flex items-center gap-1.5 text-md font-strong"><span class="size-2 shrink-0 rounded-xs bg-node-region" /><InlineName :entity="{ kind: 'region', id: r.id }" :name="r.name" /></div>
                 <div :class="['truncate text-sm tabular', reach(r.id) ? 'text-fg-muted' : 'text-warning']">{{ r.width }}×{{ r.height }} · {{ reach(r.id) || 'Not mapped' }}</div>
               </div>
-              <div class="flex w-[42%] shrink-0 flex-col items-end gap-1">
+              <div class="flex max-w-[42%] shrink-0 flex-col items-end gap-1">
                 <Pill v-if="isLive(r.id)" tone="danger" dot>LIVE</Pill>
                 <span v-else-if="warnings(r.id).length" :title="warnings(r.id).join('\n')"><TriangleAlert :size="12" class="text-warning" /></span>
                 <span v-if="feedOf({ kind: 'region', id: r.id }).preview" class="max-w-full truncate text-sm text-accent">Preview: {{ feedOf({ kind: 'region', id: r.id }).preview }}</span>
@@ -153,7 +153,7 @@ const selectedRegions = computed(() => rt.selection.filter((s) => s.kind === 're
             <div class="flex items-center gap-1.5 text-md font-strong"><span class="size-2 shrink-0 rounded-xs bg-node-region" /><InlineName :entity="{ kind: 'region', id: r.id }" :name="r.name" /></div>
             <div :class="['truncate text-sm tabular', reach(r.id) ? 'text-fg-muted' : 'text-warning']">{{ r.width }}×{{ r.height }} · {{ reach(r.id) || 'Not mapped' }}</div>
           </div>
-          <div class="flex w-[42%] shrink-0 flex-col items-end gap-1">
+          <div class="flex max-w-[42%] shrink-0 flex-col items-end gap-1">
             <Pill v-if="isLive(r.id)" tone="danger" dot>LIVE</Pill>
             <span v-else-if="warnings(r.id).length" :title="warnings(r.id).join('\n')"><TriangleAlert :size="12" class="text-warning" /></span>
             <span v-if="feedOf({ kind: 'region', id: r.id }).preview" class="max-w-full truncate text-sm text-accent">Preview: {{ feedOf({ kind: 'region', id: r.id }).preview }}</span>

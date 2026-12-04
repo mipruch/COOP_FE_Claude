@@ -44,7 +44,7 @@ export async function pickFolder(scope: Scope, refs: EntityRef[]) {
   const count = (fid: Id | null) => (scope === 'pcs' ? pj.doc.pcs : pj.doc.displays).filter((x) => x.folderId === fid).length
   const [one, many] = NOUN[scope]
   const id = await choose({
-    title: `Move ${refs.length > 1 ? `${refs.length} ${many}` : one} to…`, tone: 'info', testid: 'move-to-folder',
+    title: `Move ${refs.length > 1 ? `${refs.length} ${many}` : one} to…`, body: scope === 'displays' ? 'Rooms group displays by where they hang.' : 'Folders group PCs by room or purpose.', tone: 'info', testid: 'move-to-folder',
     choices: [
       ...folders.map((f) => ({ id: f.id, label: f.name, description: `${count(f.id)} ${count(f.id) === 1 ? one : many}` })),
       { id: '__root', label: 'No folder', description: 'Top level of the list' },
@@ -85,7 +85,7 @@ export function register() {
     {
       id: 'pc.showLogs', title: 'Show logs', group: 'Devices', icon: FileText, contexts: ['pc'], menuSection: 2,
       when: (c) => !!pcOf(c),
-      run: (c) => { const id = pcOf(c)!; void choose({ title: `Logs · ${name(id)}`, tone: 'info', testid: 'pc-logs', list: fakeLog(id), choices: [{ id: 'ok', label: 'Close', variant: 'primary' }] }) },
+      run: (c) => { const id = pcOf(c)!; void choose({ title: `Logs · ${name(id)}`, body: 'Last hour of the COOP node log (newest at the bottom).', tone: 'info', testid: 'pc-logs', list: fakeLog(id), choices: [{ id: 'ok', label: 'Close', variant: 'primary' }] }) },
     },
     {
       id: 'pc.moveToFolder', title: 'Move to folder…', group: 'Devices', icon: FolderInput, contexts: ['pc'], menuSection: 4,

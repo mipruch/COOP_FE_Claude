@@ -81,8 +81,8 @@ onMounted(() => (nested.value = !!root.value?.parentElement?.closest('[data-test
       <Button data-testid="pc-logs" @click="runCommand('pc.showLogs', ref_)"><FileText :size="12" />Logs</Button>
     </div>
 
-    <div v-if="down" class="mt-2 rounded-sm border border-danger/40 bg-danger-subtle p-2 text-md" data-testid="pc-offline-banner">
-      <div class="font-strong text-danger">{{ status === 'booting' ? 'Starting up…' : `Offline since ${clockTime(r.lastSeen)} · Last seen ${ago(r.lastSeen, now)}` }}</div>
+    <div v-if="down" :class="['mt-2 rounded-sm border p-2 text-md', status === 'booting' ? 'border-accent-border bg-accent-subtle' : 'border-danger/40 bg-danger-subtle']" data-testid="pc-offline-banner">
+      <div :class="['font-strong', status === 'booting' ? 'text-accent' : 'text-danger']">{{ status === 'booting' ? 'Starting up…' : `Offline since ${clockTime(r.lastSeen)} · Last seen ${ago(r.lastSeen, now)}` }}</div>
       <div v-if="r.reason" class="mt-0.5 text-fg-muted">{{ r.reason }}</div>
       <div v-if="outputs.some((x) => x.maps.length)" class="mt-0.5 text-fg-muted">Not showing: {{ outputs.map((x) => x.regions).filter(Boolean).join(', ') }}</div>
       <button v-if="status === 'offline'" class="mt-1 inline-flex items-center gap-1 text-sm font-strong text-accent hover:underline" data-testid="pc-why" @click="why"><Sparkles :size="11" />Why?</button>

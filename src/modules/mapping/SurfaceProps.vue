@@ -59,6 +59,6 @@ function setPose(k: keyof Transform, a: 'x' | 'y' | 'z', v: number) {
     <PropertyRow label="Scale">
       <div class="flex gap-1"><NumberField v-for="a in AX" :key="a" :model-value="Math.round(ent.pose.scale[a] * 100)" :label="a.toUpperCase()" unit="%" :precision="0" @commit="(v) => setPose('scale', a, v)" /></div>
     </PropertyRow>
-    <div><Button @click="edit('Reset transform of', (e) => (e.pose = { ...identity(), pos: e.pose.pos }))"><RotateCcw :size="12" />Reset Transform</Button></div>
+    <div><Button @click="edit('Reset transform of', (e) => (e.pose = { ...identity(), pos: { ...e.pose.pos } }))"><RotateCcw :size="12" />Reset Transform</Button></div>
   </template>
 </template>
