@@ -177,6 +177,7 @@ function onWheel(e: WheelEvent) {
 }
 // Space+drag pans (Figma). ponytail: while the pointer is over the canvas Space belongs to it, not to play/pause.
 function onKey(e: KeyboardEvent) {
+  if (pop.open && e.key === 'Escape') { if (e.type === 'keydown') pop.open = false; e.preventDefault(); e.stopPropagation(); return }
   if (e.code !== 'Space' || !hovering) return
   const t = e.target as HTMLElement | null
   if (t && (t.isContentEditable || ['INPUT', 'TEXTAREA'].includes(t.tagName))) return
