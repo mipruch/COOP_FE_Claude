@@ -5,7 +5,7 @@ import { DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, Dropdo
 import { ChevronDown, Plus, SlidersHorizontal, HardDriveUpload, Search, Sparkles, RotateCcw, ArrowRight, Check, X } from 'lucide-vue-next'
 import { useProject } from '@/core/store/project'
 import { useRuntime } from '@/core/store/runtime'
-import { fmtTime, byId } from '@/core/resolve'
+import { fmtTC, byId } from '@/core/resolve'
 import { runCommand, shortcutLabel } from '@/core/commands'
 import Kbd from '@/ui/Kbd.vue'
 import { PANELS } from './panels'
@@ -15,7 +15,7 @@ import { choose, askText, confirm } from '@/ui/dialog'
 const pj = useProject()
 const rt = useRuntime()
 const showName = computed(() => byId(pj.liveDoc.timelines, rt.showTimelineId)?.name ?? '—')
-const showTime = computed(() => fmtTime(rt.play[`timeline:${rt.showTimelineId}`]?.time ?? 0))
+const showTime = computed(() => fmtTC(rt.play[`timeline:${rt.showTimelineId}`]?.time ?? 0, byId(pj.liveDoc.timelines, rt.showTimelineId)?.fps ?? 25))
 const showPlaying = computed(() => !!rt.play[`timeline:${rt.showTimelineId}`]?.playing)
 const pending = computed(() => pj.pending.length)
 const pcDot = computed(() => (rt.pcCounts.offline ? 'bg-danger' : rt.pcCounts.warning ? 'bg-warning' : 'bg-success'))
