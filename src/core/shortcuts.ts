@@ -39,6 +39,8 @@ function isTyping(t: EventTarget | null) {
 export function installShortcuts(getFocusedPanel: () => string) {
   window.addEventListener('keydown', (e) => {
     if (e.defaultPrevented) return
+    // an open Reka menu/dialog/popover owns Escape (it closes itself); don't also deselect
+    if (e.key === 'Escape' && document.querySelector('[data-dismissable-layer]')) return
     const typing = isTyping(e.target)
     const panel = getFocusedPanel()
     const ctx = makeCtx()

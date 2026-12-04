@@ -135,3 +135,13 @@ describe('document ops', () => {
     expect([c.start, c.out]).toEqual([10, 20])
   })
 })
+
+test('grouping regions with different orientations keeps the group unrotated and members in place', () => {
+  const side = { pos: { x: -4.5, y: 1.6, z: 2.5 }, rot: { x: 0, y: Math.PI / 2, z: 0 }, scale: { x: 1, y: 1, z: 1 } }
+  const front = { pos: { x: 3, y: 1.6, z: 0 }, rot: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } }
+  const { group, members } = groupPoses([{ id: 'a', pose: side }, { id: 'b', pose: front }])
+  expect(group.rot).toEqual({ x: 0, y: 0, z: 0 })
+  const a = members.find((m) => m.id === 'a')!
+  expect(a.pose.rot.y).toBeCloseTo(Math.PI / 2)
+  expect(worldPose(group, a.pose).pos.x).toBeCloseTo(-4.5)
+})

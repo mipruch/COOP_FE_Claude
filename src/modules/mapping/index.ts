@@ -150,10 +150,10 @@ export function register() {
   })
   defineCommands([
     { id: 'region.new', title: 'New region', hint: 'Mapping', group: 'Mapping', icon: SquarePlus, shortcut: 'mod+shift+n', scope: 'regions', run: () => { newRegion() } },
-    groupCmd('region.group', 'regions'),
+    groupCmd('region.group', 'regions', true), // ponytail: menu/palette entry is canvas.group; this is the scoped shortcut
     groupCmd('mapping.group', 'mapping', true),
     {
-      id: 'region.ungroup', title: 'Ungroup', group: 'Mapping', icon: Ungroup, shortcut: 'mod+shift+g', scope: 'regions', contexts: ['group'], menuSection: 4,
+      id: 'region.ungroup', title: 'Ungroup', group: 'Mapping', icon: Ungroup, shortcut: 'mod+shift+g', scope: 'regions', hidden: true, // menu entry: canvas.ungroup
       when: (c) => c.target?.kind === 'group', run: (c) => ungroup(c.target!.id),
     },
     {

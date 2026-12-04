@@ -158,14 +158,14 @@ export async function finishJob(j: TranscodeJob) {
     const mode = jobModes.get(j.id) ?? (await askRipple(prev.id, oldDur, version.duration))
     if (!mode) { j.state = 'failed'; jobNotes.set(j.id, 'Not applied – the version change was cancelled'); return }
     let n = 0
-    pj.commit(`New version of ${prev.name}`, (d) => { n = addVersion(d, prev.id, version, mode) })
+    pj.commit(`New version of ${prev.name}`, (d) => { n = addVersion(d, prev.id, version, mode) }, { system: true })
     jobNotes.set(j.id, `Replaced v${n - 1} with v${n}${Math.abs(oldDur - version.duration) < 0.01 ? ' (same duration)' : mode === 'shift' ? ' · following clips shifted' : ' · positions kept'}`)
     distribute(prev.id)
     rt.toast({ kind: 'success', title: `${prev.name} is now v${n}`, body: previewHint(), action: { label: 'Show', run: () => reveal({ kind: 'asset', id: prev.id }) } })
     return
   }
   const id = uid('a')
-  pj.commit(`Add ${p.name}`, (d) => d.assets.push({ id, name: p.name, kind: p.kind, folderId: p.folderId, versions: [{ ...version, n: 1 }], currentVersion: 1 }))
+  pj.commit(`Add ${p.name}`, (d) => d.assets.push({ id, name: p.name, kind: p.kind, folderId: p.folderId, versions: [{ ...version, n: 1 }], currentVersion: 1 }), { system: true })
   j.assetId = id
   jobNotes.set(j.id, `Added to ${byId(pj.doc.folders, p.folderId)?.name ?? 'the library'}`)
   const pcs = distribute(id)

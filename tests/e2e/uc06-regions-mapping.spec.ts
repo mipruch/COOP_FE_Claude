@@ -123,9 +123,6 @@ test('the Mapping toolbar creates a region and an empty group; ungroup restores 
 })
 
 test('a group\'s context menu offers Ungroup once and a region\'s offers one Group command', async ({ page }) => {
-  // KNOWN ISSUE (mapping × canvas): `region.ungroup` and `canvas.ungroup` both target groups with the same
-  // title and shortcut (⌘⇧G); `region.group` / `canvas.group` both claim ⌘G. Expected to fail until merged.
-  test.fail()
   await boot(page)
   await switchWorkspace(page, 'setup')
   await page.getByTestId('group-row-g_stena').click({ button: 'right' })
@@ -210,9 +207,6 @@ test('Canvas: add two regions, pick them in the view, Group; nothing moves; clic
 })
 
 test('Canvas: grouping a rotated region keeps its footprint in the front view', async ({ page }) => {
-  // KNOWN ISSUE (canvas): the Front 2D board ignores a top-level region's rotation, but once the region is a
-  // group member its world pose (seed Region 1: 90° about Y) is applied, so it collapses to a sliver.
-  test.fail()
   await boot(page)
   await page.getByTestId('canvas-mode-regions').click()
   await page.getByTestId('canvas-add-region').click()

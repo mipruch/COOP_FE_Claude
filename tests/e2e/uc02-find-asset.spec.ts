@@ -105,9 +105,6 @@ test('Details: versions, distribution per PC and "Used in" navigation', async ({
 })
 
 test('Escape that closes a dropdown in Details does not also clear the selection', async ({ page }) => {
-  // KNOWN ISSUE (core/shortcuts): the window-level `edit.escape` still runs after a Reka popup consumed
-  // Escape, so closing any dropdown deselects and the Details panel empties. Expected to fail until fixed.
-  test.fail()
   await boot(page)
   await page.getByTestId('asset-row-a_intro').click()
   await page.getByTestId('asset-version-select').click()

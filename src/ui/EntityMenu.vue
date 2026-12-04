@@ -25,7 +25,7 @@ const sectioned = computed(() => items.value.map((it, i) => ({ ...it, sep: i > 0
   <ContextMenuRoot :modal="false" @update:open="onOpen">
     <ContextMenuTrigger as-child :disabled="disabled"><slot /></ContextMenuTrigger>
     <ContextMenuPortal>
-      <ContextMenuContent data-testid="context-menu" class="z-[120] min-w-52 rounded-md border border-muted bg-surface p-1 shadow-2xl text-md">
+      <ContextMenuContent data-testid="context-menu" @close-auto-focus="(e: Event) => { if (rt.renaming) e.preventDefault() }" class="z-[120] min-w-52 rounded-md border border-muted bg-surface p-1 shadow-2xl text-md">
         <template v-for="it in sectioned" :key="it.cmd.id">
           <ContextMenuSeparator v-if="it.sep" class="my-1 h-px bg-muted" />
           <ContextMenuSub v-if="it.cmd.pick || it.cmd.choices">

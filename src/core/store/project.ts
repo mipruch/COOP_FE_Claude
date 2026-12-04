@@ -54,9 +54,18 @@ export const useProject = defineStore('project', () => {
 
   /**
    * Apply one user edit. `coalesce` merges rapid edits with the same key (slider drags,
-   * typing) into a single undo step.
+   * typing) into a single undo step. `system` is for things that happen outside the user's
+   * hands (a background transcode finishing): no undo step, and it is patched into every
+   * history snapshot so undoing the user's own edits neither reverts nor loses it.
    */
-  function commit(label: string, fn: (d: ProjectDoc) => void, opts: { coalesce?: string } = {}) {
+  function commit(label: string, fn: (d: ProjectDoc) => void, opts: { coalesce?: string; system?: boolean } = {}) {
+    if (opts.system) {
+      for (const e of [...past, ...future]) { try { fn(e.snap) } catch { /* not applicable to that snapshot */ } }
+      fn(doc.value) // last, so values the callback captures come from the live document
+      publishIfLive()
+      markSaved()
+      return
+    }
     const now = Date.now()
     const merge = opts.coalesce && lastCoalesce?.key === opts.coalesce && now - lastCoalesce.at < 800
     if (!merge) {

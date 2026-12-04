@@ -253,7 +253,7 @@ export class CanvasEngine {
       rn.seen = true
       const parent = (r.groupId && this.groups.get(r.groupId)?.node) || this.root
       if (rn.node.parent !== parent) parent.add(rn.node)
-      this.pose(rn.node, r.pose, parent === this.root)
+      this.pose(rn.node, r.pose, true) // members face the camera on the board too
       rn.w = r.width; rn.h = r.height
       rn.surf.scale.set(r.width / PX, r.height / PX, 1)
       const tw = Math.min(1.2, (r.width / PX) * 0.6)

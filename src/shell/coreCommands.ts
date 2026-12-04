@@ -5,6 +5,7 @@ import type { EntityKind, EntityRef } from '@/core/model'
 import { useProject } from '@/core/store/project'
 import { useRuntime } from '@/core/store/runtime'
 import { deleteEntity, duplicateEntity, findEntity, KIND_LABEL } from '@/core/entities'
+import { askText } from '@/ui/dialog'
 import { dockApi, ensurePanel, hasPanel, closePanel, reveal, switchWorkspace } from './dock'
 import { WORKSPACES } from './panels'
 
@@ -69,12 +70,12 @@ export function registerCoreCommands() {
       run: (c) => {
         rt.renaming = c.target
         // objects without an inline-editable label get a prompt fallback
-        setTimeout(() => {
+        setTimeout(async () => {
           if (rt.renaming && !document.querySelector('[data-testid="rename-input"]')) {
             const e = findEntity(pj.doc, c.target!)
-            const name = window.prompt(`Rename ${KIND_LABEL[c.target!.kind]}`, e?.name ?? '')
             rt.renaming = null
-            if (name) pj.commit(`Rename ${e?.name}`, (d) => { const x = findEntity(d, c.target!); if (x) x.name = name })
+            const name = await askText(`Rename ${KIND_LABEL[c.target!.kind].toLowerCase()}`, e?.name ?? '')
+            if (name && name !== e?.name) pj.commit(`Rename ${e?.name}`, (d) => { const x = findEntity(d, c.target!); if (x) x.name = name })
           }
         }, 120)
       },

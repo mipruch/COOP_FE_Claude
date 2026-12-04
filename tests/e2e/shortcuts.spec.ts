@@ -155,9 +155,6 @@ test('Escape closes the palette', async ({ page }) => {
 })
 
 test('Escape closes the shortcuts overview', async ({ page }) => {
-  // KNOWN ISSUE (src/core/shortcuts.ts): edit.escape preventDefault()s Escape on window before Reka's Dialog
-  // sees it, and Reka does not dismiss a defaultPrevented Escape (same cause as context menus not closing).
-  test.fail()
   await boot(page)
   await page.keyboard.press('?')
   await expect(page.getByTestId('shortcuts-help')).toBeVisible()

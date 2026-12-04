@@ -17,25 +17,13 @@ interface Case {
 }
 
 const CASES: Case[] = [
-  { kind: 'asset', id: 'a_logo', name: 'Logo_Reveal.mov', col: 'assets', inline: true, copy: 'Logo_Reveal.mov copy', details: 'asset-details', open: async () => {} },
+  { kind: 'asset', id: 'a_logo', name: 'Logo_Reveal.mov', col: 'assets', inline: true, copy: 'Logo_Reveal copy.mov', details: 'asset-details', open: async () => {} },
   { kind: 'clip', id: 'c_logo1', name: 'Logo_Reveal.mov', col: 'clips', inline: false, copy: 'Logo_Reveal.mov', details: 'details-clip', open: stopShow },
   { kind: 'pc', id: 'pc_srv', name: 'MEDIA-SRV-01', col: 'pcs', inline: true, copy: null, details: 'pc-details', open: (page) => showTab(page, 'pcs') },
   { kind: 'region', id: 'r_tv', name: 'TV', col: 'regions', inline: true, copy: 'TV copy', details: 'region-details', open: (page) => switchWorkspace(page, 'setup') },
   { kind: 'playlist', id: 'pl_preshow', name: 'Pre-show', col: 'playlists', inline: true, copy: 'Pre-show copy', details: 'playlist-details', open: async () => {} },
 ]
 
-/** KNOWN ISSUES (see docs/test-report.md); these steps are expected to fail until fixed:
- *  - rename (menu and F2): every InlineName showing the entity enters edit mode at once (asset row + Asset
- *    Details, playlist row + Playlist Details, region row + Mapping graph node), so two editors open and steal
- *    focus from each other; the first blur ends the rename (src/ui/InlineName.vue). From the menu, Reka also
- *    returns focus to the trigger row after the item is chosen, which blurs the input as well.
- *  - duplicate: duplicateEntity() calls structuredClone() on reactive proxies → DataCloneError, nothing is
- *    duplicated (src/core/entities.ts); affects the menu item and Ctrl+D for every kind. */
-const KNOWN: Partial<Record<Action, string[]>> = {
-  'rename-menu': ['asset', 'region', 'playlist'],
-  'rename-f2': ['asset', 'region', 'playlist'],
-  duplicate: ['asset', 'clip', 'region', 'playlist'],
-}
 
 /** exactly one inline editor, in the row, focused and holding the current name */
 async function editor(page: Page, row: Locator, name: string) {
@@ -56,7 +44,6 @@ const names = (page: Page, c: Case) => state(page, (x, col) => (col === 'clips' 
 const nameOf = (page: Page, c: Case) => poll(page, (x, a) => (a.col === 'clips' ? x.pj.doc.timelines[0].clips : (x.pj.doc[a.col] as { id: string; name: string }[])).find((e) => e.id === a.id)?.name ?? null, 10_000, { col: c.col, id: c.id })
 
 async function setup(page: Page, c: Case, action: Action) {
-  if (KNOWN[action]?.includes(c.kind)) test.fail(true, `known issue: ${action} on ${c.kind}`)
   await boot(page, { fast: false }) // keep background commits off the undo stack
   await c.open(page)
   const row = page.getByTestId(testId(c))
@@ -83,8 +70,11 @@ for (const c of CASES) {
         await input.fill(renamed)
         await input.press('Enter')
       } else {
-        page.once('dialog', (d) => { expect(d.type()).toBe('prompt'); void d.accept(renamed) })
+        // no inline label (clip): an in-app text dialog (window.prompt does not exist in Electron)
         await contextMenu(page, row, /^Rename/)
+        await expect(page.getByTestId('dialog-input')).toHaveValue(c.name)
+        await page.getByTestId('dialog-input').fill(renamed)
+        await page.getByTestId('dialog-input').press('Enter')
       }
       await nameOf(page, c).toBe(renamed)
       await expect(row).toContainText(renamed)
@@ -107,12 +97,14 @@ for (const c of CASES) {
         await (await editor(page, row, c.name)).fill(renamed)
         await row.getByTestId('rename-input').press('Enter')
       } else {
-        page.once('dialog', (d) => void d.dismiss())
         await page.keyboard.press('F2')
-        await poll(page, (x) => x.rt.renaming).toBeNull()
+        await page.getByTestId('dialog-input').fill('discarded')
+        await page.keyboard.press('Escape')
+        await expect(page.getByTestId('dialog-text')).toHaveCount(0)
         await nameOf(page, c).toBe(c.name)
-        page.once('dialog', (d) => void d.accept(renamed))
         await page.keyboard.press('F2')
+        await page.getByTestId('dialog-input').fill(renamed)
+        await page.getByTestId('dialog-input').press('Enter')
       }
       await nameOf(page, c).toBe(renamed)
     })
@@ -166,9 +158,6 @@ test('the menu lists the object\'s commands with their shortcuts; right-click se
 })
 
 test('Escape closes an open context menu', async ({ page }) => {
-  // KNOWN ISSUE (src/core/shortcuts.ts): the global edit.escape shortcut preventDefault()s Escape on window, and
-  // Reka's DismissableLayer only dismisses when the event is not defaultPrevented → the menu stays open.
-  test.fail()
   await boot(page)
   await page.getByTestId('asset-row-a_logo').click({ button: 'right' })
   const menu = page.getByTestId('context-menu')

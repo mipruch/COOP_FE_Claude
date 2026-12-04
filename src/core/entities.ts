@@ -106,16 +106,23 @@ function clearTargets(doc: ProjectDoc, pred: (t: NonNullable<TargetRef>) => bool
 }
 
 export function duplicateEntity(doc: ProjectDoc, ref: EntityRef): Id | null {
-  const copyName = (n: string) => (/ copy( \d+)?$/.test(n) ? n.replace(/ copy( (\d+))?$/, (_, __, k) => ` copy ${Number(k ?? 1) + 1}`) : `${n} copy`)
+  // deep copy via JSON: document objects may be reactive proxies, which structuredClone rejects
+  const plain = <T>(x: T): T => JSON.parse(JSON.stringify(x))
+  // "Intro.mov" → "Intro copy.mov" → "Intro copy 2.mov"
+  const copyName = (n: string) => {
+    const [, base, ext = ''] = /^(.*?)(\.[a-z0-9]{2,4})?$/i.exec(n)!
+    const b = / copy( \d+)?$/.test(base) ? base.replace(/ copy( (\d+))?$/, (_, __, k) => ` copy ${Number(k ?? 1) + 1}`) : `${base} copy`
+    return b + ext
+  }
   switch (ref.kind) {
-    case 'asset': { const a = byId(doc.assets, ref.id); if (!a) return null; const c = { ...structuredClone(a), id: uid('a'), name: copyName(a.name) }; doc.assets.push(c); return c.id }
-    case 'timeline': { const t = byId(doc.timelines, ref.id); if (!t) return null; const c = structuredClone(t); c.id = uid('tl'); c.name = copyName(t.name); const map = new Map<Id, Id>(); for (const l of c.layers) { const n = uid('l'); map.set(l.id, n); l.id = n; l.target = null } for (const cl of c.clips) { cl.id = uid('c'); cl.layerId = map.get(cl.layerId)! } for (const q of c.cues) q.id = uid('q'); doc.timelines.push(c); return c.id }
-    case 'playlist': { const p = byId(doc.playlists, ref.id); if (!p) return null; const c = structuredClone(p); c.id = uid('pl'); c.name = copyName(p.name); for (const i of c.items) i.id = uid('pi'); doc.playlists.push(c); return c.id }
-    case 'clip': for (const t of doc.timelines) { const cl = byId(t.clips, ref.id); if (cl) { const c = { ...structuredClone(cl), id: uid('c'), start: cl.start + (cl.out - cl.in) / cl.speed }; t.clips.push(c); return c.id } } return null
-    case 'playlistItem': for (const p of doc.playlists) { const i = p.items.findIndex((x) => x.id === ref.id); if (i >= 0) { const c = { ...structuredClone(p.items[i]), id: uid('pi') }; p.items.splice(i + 1, 0, c); return c.id } } return null
-    case 'region': { const r = byId(doc.regions, ref.id); if (!r) return null; const c = { ...structuredClone(r), id: uid('r'), name: copyName(r.name), groupId: null, feed: null }; c.pose.pos.x += r.width / 1000 + 0.2; doc.regions.push(c); return c.id }
-    case 'display': { const d = byId(doc.displays, ref.id); if (!d) return null; const c = { ...structuredClone(d), id: uid('d'), name: copyName(d.name), pcId: null, outputId: null }; doc.displays.push(c); return c.id }
-    case 'folder': { const f = byId(doc.folders, ref.id); if (!f) return null; const c = { ...structuredClone(f), id: uid('f'), name: copyName(f.name) }; doc.folders.push(c); return c.id }
+    case 'asset': { const a = byId(doc.assets, ref.id); if (!a) return null; const c = { ...plain(a), id: uid('a'), name: copyName(a.name) }; doc.assets.push(c); return c.id }
+    case 'timeline': { const t = byId(doc.timelines, ref.id); if (!t) return null; const c = plain(t); c.id = uid('tl'); c.name = copyName(t.name); const map = new Map<Id, Id>(); for (const l of c.layers) { const n = uid('l'); map.set(l.id, n); l.id = n; l.target = null } for (const cl of c.clips) { cl.id = uid('c'); cl.layerId = map.get(cl.layerId)! } for (const q of c.cues) q.id = uid('q'); doc.timelines.push(c); return c.id }
+    case 'playlist': { const p = byId(doc.playlists, ref.id); if (!p) return null; const c = plain(p); c.id = uid('pl'); c.name = copyName(p.name); for (const i of c.items) i.id = uid('pi'); doc.playlists.push(c); return c.id }
+    case 'clip': for (const t of doc.timelines) { const cl = byId(t.clips, ref.id); if (cl) { const c = { ...plain(cl), id: uid('c'), start: cl.start + (cl.out - cl.in) / cl.speed }; t.clips.push(c); return c.id } } return null
+    case 'playlistItem': for (const p of doc.playlists) { const i = p.items.findIndex((x) => x.id === ref.id); if (i >= 0) { const c = { ...plain(p.items[i]), id: uid('pi') }; p.items.splice(i + 1, 0, c); return c.id } } return null
+    case 'region': { const r = byId(doc.regions, ref.id); if (!r) return null; const c = { ...plain(r), id: uid('r'), name: copyName(r.name), groupId: null, feed: null }; c.pose.pos.x += r.width / 1000 + 0.2; doc.regions.push(c); return c.id }
+    case 'display': { const d = byId(doc.displays, ref.id); if (!d) return null; const c = { ...plain(d), id: uid('d'), name: copyName(d.name), pcId: null, outputId: null }; doc.displays.push(c); return c.id }
+    case 'folder': { const f = byId(doc.folders, ref.id); if (!f) return null; const c = { ...plain(f), id: uid('f'), name: copyName(f.name) }; doc.folders.push(c); return c.id }
     default: return null
   }
 }

@@ -145,10 +145,6 @@ test('timeline: Delete on a clip, Shift+Delete closes the gap', async ({ page })
 })
 
 test('Ctrl+Z undoes the user\'s last edit, not a conversion that finished in the background', async ({ page }) => {
-  // KNOWN ISSUE (core/store + media): finishJob() records "New version of …" with pj.commit, so a background
-  // transcode lands on the user's undo stack; Ctrl+Z then reverts it (and snapshot undo of earlier user steps
-  // silently drops it as well). Expected to fail until system commits stay out of the user history.
-  test.fail()
   await boot(page)
   await page.getByTestId('timeline-loop').click() // user edit
   await poll(page, (c) => c.pj.doc.timelines[0].loop).toBe(true)

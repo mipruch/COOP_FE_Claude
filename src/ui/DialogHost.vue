@@ -18,6 +18,8 @@ function close(id: string | null) { const d = activeDialog.value; activeDialog.v
           <div class="min-w-0 flex-1">
             <DialogTitle class="text-lg font-strong">{{ activeDialog.title }}</DialogTitle>
             <DialogDescription v-if="activeDialog.body" class="mt-1.5 text-md text-fg-muted leading-snug">{{ activeDialog.body }}</DialogDescription>
+            <input v-if="activeDialog.input" v-model="activeDialog.input.value" data-testid="dialog-input" :placeholder="activeDialog.input.placeholder" autofocus
+              class="mt-2 h-7 w-full rounded-sm border border-muted bg-bg px-2 text-md text-fg outline-none focus:border-accent" @keydown.enter="close('ok')" @focus="($event.target as HTMLInputElement).select()" />
             <ul v-if="activeDialog.list?.length" class="mt-2 max-h-40 overflow-auto rounded-sm border border-muted bg-bg p-1.5 text-md">
               <li v-for="l in activeDialog.list" :key="l" class="px-1 py-0.5 truncate">{{ l }}</li>
             </ul>

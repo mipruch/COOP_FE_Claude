@@ -53,14 +53,18 @@ export function matrixPose(m: Matrix4): Transform {
 
 /**
  * Group regions without moving them (UC6). `worlds` are the members' world poses.
- * The group sits at the members' centre with the first member's orientation; members are returned
+ * The group sits at the members' centre (oriented like them when they agree); members are returned
  * in left→right order (which defines the spanning slices, see resolve.groupSlice).
  */
 export function groupPoses(worlds: { id: string; pose: Transform }[]): { group: Transform; members: { id: string; pose: Transform }[] } {
   const c = new Vector3()
   for (const w of worlds) c.add(new Vector3(w.pose.pos.x, w.pose.pos.y, w.pose.pos.z))
   c.divideScalar(worlds.length || 1)
-  const rot = worlds[0]?.pose.rot ?? { x: 0, y: 0, z: 0 }
+  // the group adopts the members' orientation only if they all share it (a wall of panels);
+  // mixed orientations (e.g. a side-wall TV + a front panel) group unrotated, members keep theirs
+  const r0 = worlds[0]?.pose.rot ?? { x: 0, y: 0, z: 0 }
+  const same = worlds.every((w) => Math.abs(w.pose.rot.x - r0.x) < 1e-6 && Math.abs(w.pose.rot.y - r0.y) < 1e-6 && Math.abs(w.pose.rot.z - r0.z) < 1e-6)
+  const rot = same ? r0 : { x: 0, y: 0, z: 0 }
   const group: Transform = { pos: { x: r6(c.x), y: r6(c.y), z: r6(c.z) }, rot: { ...rot }, scale: { x: 1, y: 1, z: 1 } }
   const inv = poseMatrix(group).invert()
   const members = worlds.map((w) => ({ id: w.id, pose: matrixPose(inv.clone().multiply(poseMatrix(w.pose))) }))
