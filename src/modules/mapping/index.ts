@@ -1,7 +1,7 @@
 // mapping module: regions & groups, output → region mappings, the node graph and crop editing.
 import { shallowRef } from 'vue'
 import type { VueFlowStore } from '@vue-flow/core'
-import { Crop, Eraser, Group, LayoutGrid, Maximize, Plus, SquarePlus, Ungroup, Unlink, ZoomIn, ZoomOut, FolderInput, LogOut } from 'lucide-vue-next'
+import { Crop, Eraser, Group, LayoutGrid, Maximize, SquarePlus, Ungroup, Unlink, ZoomIn, ZoomOut, FolderInput, LogOut } from 'lucide-vue-next'
 import { defineCommands, type CommandCtx } from '@/core/commands'
 import type { EntityRef, Id, ProjectDoc, SourceRef } from '@/core/model'
 import { identity, uid } from '@/core/model'
@@ -187,6 +187,5 @@ export function register() {
       id: 'mapping.autoLayout', title: 'Auto-layout mapping graph', group: 'Mapping', icon: LayoutGrid,
       run: () => { pj.commit('Auto-layout', (d) => { d.graph.positions = autoLayout(d) }); setTimeout(() => flow.value?.fitView({ padding: 0.15, duration: 250 }), 50) },
     },
-    { id: 'mapping.newRegion', title: 'New region', group: 'Mapping', icon: Plus, hidden: true, run: () => { newRegion() } },
   ])
 }
