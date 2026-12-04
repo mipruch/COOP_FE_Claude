@@ -5,7 +5,7 @@ import {
   Play, Plus, Radio, Repeat, Rows3, Scissors, SkipBack, SkipForward, Target, Trash2, ZoomIn, ZoomOut, Maximize2, FolderSearch,
   ListVideo, Film, FastForward, Rewind, CornerLeftUp, CornerRightDown, Square,
 } from 'lucide-vue-next'
-import { defineCommands, type CommandCtx } from '@/core/commands'
+import { defineCommands, type CommandCtx, registerSelectAll } from '@/core/commands'
 import type { Clip, EntityRef, Id, Layer, PlaybackMode, Timeline } from '@/core/model'
 import { identity, uid } from '@/core/model'
 import { byId, clipEnd, timelineLength } from '@/core/resolve'
@@ -117,9 +117,11 @@ export function register() {
     rt.select({ kind: 'cue', id })
   }
 
+  registerSelectAll('timeline', () => open()?.clips.map((x): EntityRef => ({ kind: 'clip', id: x.id })) ?? [])
+
   defineCommands([
     // ---- transport ----
-    { id: 'timeline.play', title: () => (ph()?.playing ? 'Pause timeline' : 'Play timeline'), group: 'Playback', icon: Play, shortcut: 'space', scope: 'timeline',
+    { id: 'timeline.play', title: () => (ph()?.playing ? 'Pause timeline' : 'Play timeline'), group: 'Playback', icon: Play, shortcut: 'space', scope: ['timeline', 'canvas'],
       run: () => { const s = ph(); if (s) { s.rate = 1; s.playing = !s.playing } } },
     { id: 'timeline.toStart', title: 'Go to start', group: 'Playback', icon: SkipBack, shortcut: 'home', scope: 'timeline', run: () => { const tl = open(); if (tl) seek(tl.id, 0) } },
     { id: 'timeline.toEnd', title: 'Go to end', group: 'Playback', icon: SkipForward, shortcut: 'end', scope: 'timeline', run: () => { const tl = open(); if (tl) seek(tl.id, timelineLength(tl)) } },
@@ -191,8 +193,6 @@ export function register() {
         const t = playhead(tl.id).time, cs = selClips(c, tl).filter((x) => t > x.start && t < clipEnd(x))
         if (cs.length) edit(`Trim ${label(cs)}`, tl.id, (d) => { for (const x of cs) { const y = byId(d.clips, x.id); if (y) trimTo(y, 'out', t, maxOut(pj.doc, y)) } })
       } },
-    { id: 'timeline.selectAll', title: 'Select all clips', group: 'Edit', shortcut: 'mod+a', scope: 'timeline', hidden: true,
-      run: () => { const tl = open(); if (tl) rt.selection = tl.clips.map((x): EntityRef => ({ kind: 'clip', id: x.id })) } },
     { id: 'timeline.copy', title: 'Copy clips', group: 'Edit', icon: Copy, shortcut: 'mod+c', scope: 'timeline', hidden: true,
       run: (c) => { const cs = selClips(c, open()); if (cs.length) { clipboard.clips = JSON.parse(JSON.stringify(cs)); rt.toast({ kind: 'info', title: `Copied ${label(cs)}`, timeout: 1500 }) } } },
     { id: 'timeline.cut', title: 'Cut clips', group: 'Edit', icon: Clipboard, shortcut: 'mod+x', scope: 'timeline', hidden: true,
@@ -270,7 +270,7 @@ export function register() {
     { id: 'timeline.new', title: 'New timeline', group: 'Actions', icon: Plus, shortcut: 'mod+shift+t',
       run: () => {
         const id = uid('tl')
-        pj.commit('New timeline', (d) => { const tl: Timeline = { id, name: `Timeline ${d.timelines.length + 1}`, duration: 60, loop: false, layers: [], clips: [], cues: [] }; newLayer(tl); d.timelines.push(tl) })
+        pj.commit('New timeline', (d) => { const tl: Timeline = { id, name: `Timeline ${d.timelines.length + 1}`, duration: 60, loop: false, fps: 25, layers: [], clips: [], cues: [] }; newLayer(tl); d.timelines.push(tl) })
         openTimelineById(id)
         rt.select({ kind: 'timeline', id })
         setTimeout(() => (rt.renaming = { kind: 'timeline', id }), 50)

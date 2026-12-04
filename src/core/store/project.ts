@@ -33,8 +33,10 @@ export const useProject = defineStore('project', () => {
   /** what is on the outputs right now. shallow: replaced wholesale, never mutated */
   const liveDoc = shallowRef<ProjectDoc>(clone(doc.value))
   const mode = ref<EditMode>('live')
-  const past: { label: string; snap: ProjectDoc }[] = []
-  const future: { label: string; snap: ProjectDoc }[] = []
+  /** `live`: the live document before a hot edit (commit with `live`), so undo/redo also restore what is on air */
+  type Step = { label: string; snap: ProjectDoc; live?: ProjectDoc }
+  const past: Step[] = []
+  const future: Step[] = []
   const historyTick = ref(0) // makes canUndo/canRedo reactive
   const saveState = ref<'saved' | 'saving'>('saved')
   const lastLabel = ref('')
@@ -58,7 +60,11 @@ export const useProject = defineStore('project', () => {
    * hands (a background transcode finishing): no undo step, and it is patched into every
    * history snapshot so undoing the user's own edits neither reverts nor loses it.
    */
-  function commit(label: string, fn: (d: ProjectDoc) => void, opts: { coalesce?: string; system?: boolean } = {}) {
+  /**
+   * One undoable edit. `system`: background result, no undo step. `live`: also applied to the live document right away
+   * (hot edit from the Canvas "Live output" view) — other pending Preview changes stay pending.
+   */
+  function commit(label: string, fn: (d: ProjectDoc) => void, opts: { coalesce?: string; system?: boolean; live?: boolean } = {}) {
     if (opts.system) {
       for (const e of [...past, ...future]) { try { fn(e.snap) } catch { /* not applicable to that snapshot */ } }
       fn(doc.value) // last, so values the callback captures come from the live document
@@ -69,12 +75,16 @@ export const useProject = defineStore('project', () => {
     const now = Date.now()
     const merge = opts.coalesce && lastCoalesce?.key === opts.coalesce && now - lastCoalesce.at < 800
     if (!merge) {
-      past.push({ label, snap: clone(doc.value) })
+      past.push({ label, snap: clone(doc.value), live: opts.live && mode.value === 'preview' ? liveDoc.value : undefined })
       if (past.length > HISTORY) past.shift()
     }
     future.length = 0
     lastCoalesce = opts.coalesce ? { key: opts.coalesce, at: now } : null
     fn(doc.value)
+    if (opts.live && mode.value === 'preview') {
+      const next = clone(liveDoc.value)
+      try { fn(next); liveDoc.value = next } catch { /* not applicable to what is live */ }
+    }
     lastLabel.value = label
     historyTick.value++
     publishIfLive()
@@ -84,8 +94,9 @@ export const useProject = defineStore('project', () => {
   function undo() {
     const e = past.pop()
     if (!e) return null
-    future.push({ label: e.label, snap: clone(doc.value) })
+    future.push({ label: e.label, snap: clone(doc.value), live: e.live ? liveDoc.value : undefined })
     doc.value = e.snap
+    if (e.live) liveDoc.value = e.live
     lastCoalesce = null
     historyTick.value++
     publishIfLive()
@@ -95,8 +106,9 @@ export const useProject = defineStore('project', () => {
   function redo() {
     const e = future.pop()
     if (!e) return null
-    past.push({ label: e.label, snap: clone(doc.value) })
+    past.push({ label: e.label, snap: clone(doc.value), live: e.live ? liveDoc.value : undefined })
     doc.value = e.snap
+    if (e.live) liveDoc.value = e.live
     historyTick.value++
     publishIfLive()
     markSaved()

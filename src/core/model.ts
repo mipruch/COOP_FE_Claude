@@ -107,6 +107,8 @@ export interface Timeline {
   clips: Clip[]
   cues: Cue[]
   loop: boolean
+  /** frame rate for timecodes, snapping and frame steps */
+  fps: number
 }
 
 export type Scaling = 'fit' | 'fill' | 'stretch' | 'original'
@@ -178,7 +180,7 @@ export interface Region {
 export interface RegionGroup {
   id: Id
   name: string
-  regionIds: Id[] // left→right order defines the spanning slices
+  regionIds: Id[] // members; content spans their bounding box (resolve.groupFrame), positions come from their poses
   feed: SourceRef | null
   scaling: Scaling
   pose: Transform

@@ -1,16 +1,16 @@
 <script setup lang="ts">
 // App Toolbar (Figma 85:3602, Preview variant 185:6180). Same in every workspace.
 import { computed, ref } from 'vue'
-import { DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuItemIndicator, DropdownMenuPortal, DropdownMenuRoot, DropdownMenuSeparator, DropdownMenuTrigger, DropdownMenuLabel } from 'reka-ui'
-import { ChevronDown, Plus, SlidersHorizontal, HardDriveUpload, Search, Sparkles, RotateCcw, ArrowRight, Check } from 'lucide-vue-next'
+import { DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuItemIndicator, DropdownMenuPortal, DropdownMenuRoot, DropdownMenuSeparator, DropdownMenuTrigger, DropdownMenuLabel, ContextMenuRoot, ContextMenuTrigger, ContextMenuPortal, ContextMenuContent, ContextMenuItem, ContextMenuSeparator } from 'reka-ui'
+import { ChevronDown, Plus, SlidersHorizontal, HardDriveUpload, Search, Sparkles, RotateCcw, ArrowRight, Check, X } from 'lucide-vue-next'
 import { useProject } from '@/core/store/project'
 import { useRuntime } from '@/core/store/runtime'
 import { fmtTime, byId } from '@/core/resolve'
 import { runCommand, shortcutLabel } from '@/core/commands'
 import Kbd from '@/ui/Kbd.vue'
-import { WORKSPACES, PANELS } from './panels'
-import { switchWorkspace, customWorkspaces, hasPanel, togglePanel, resetWorkspace, saveCustomWorkspace, dockApi, reveal } from './dock'
-import { choose } from '@/ui/dialog'
+import { PANELS } from './panels'
+import { switchWorkspace, customWorkspaces, hasPanel, togglePanel, resetWorkspace, saveCustomWorkspace, dockApi, reveal, visibleWorkspaces, deleteWorkspace, renameWorkspace, restoreDefaultWorkspaces, hiddenWorkspaces } from './dock'
+import { choose, askText, confirm } from '@/ui/dialog'
 
 const pj = useProject()
 const rt = useRuntime()
@@ -19,7 +19,17 @@ const showTime = computed(() => fmtTime(rt.play[`timeline:${rt.showTimelineId}`]
 const showPlaying = computed(() => !!rt.play[`timeline:${rt.showTimelineId}`]?.playing)
 const pending = computed(() => pj.pending.length)
 const pcDot = computed(() => (rt.pcCounts.offline ? 'bg-danger' : rt.pcCounts.warning ? 'bg-warning' : 'bg-success'))
-const workspaces = computed(() => [...WORKSPACES, ...customWorkspaces.value.map((c) => ({ ...c, key: '' }))])
+const workspaces = computed(() => visibleWorkspaces())
+async function removeWorkspace(w: { id: typeof rt.workspace; label: string }) {
+  if (workspaces.value.length <= 1) return rt.toast({ kind: 'warning', title: 'Keep at least one workspace' })
+  if (!(await confirm(`Delete the “${w.label}” workspace?`, 'Its panel layout is removed. Built-in workspaces can be restored from the Panels & layout menu.', 'Delete', true))) return
+  deleteWorkspace(w.id)
+  rt.toast({ kind: 'info', title: `Deleted workspace “${w.label}”` })
+}
+async function renameWs(w: { id: typeof rt.workspace; label: string }) {
+  const t = await askText('Rename workspace', w.label)
+  if (t) renameWorkspace(w.id, t)
+}
 const layoutTick = ref(0)
 const panelVisible = (id: string) => (layoutTick.value, void dockApi.value, hasPanel(id))
 
@@ -97,12 +107,27 @@ function addWorkspace() {
     <!-- Workspaces -->
     <nav class="flex shrink-0 items-center gap-0.5" data-testid="workspaces">
       <div class="flex">
-        <button v-for="w in workspaces" :key="w.id" :data-testid="`ws-${w.id}`" :aria-current="rt.workspace === w.id"
-          :class="['flex h-10 items-center gap-1.5 px-3 border-b-2', rt.workspace === w.id ? 'border-accent' : 'border-transparent hover:bg-hover']"
-          @click="switchWorkspace(w.id)">
-          <span :class="['text-md', rt.workspace === w.id ? 'font-strong text-accent' : 'text-fg-muted']">{{ w.label }}</span>
-          <span v-if="w.key" class="text-sm text-fg-muted">{{ shortcutLabel(w.key) }}</span>
-        </button>
+        <ContextMenuRoot v-for="w in workspaces" :key="w.id">
+          <ContextMenuTrigger as-child>
+            <button :data-testid="`ws-${w.id}`" :aria-current="rt.workspace === w.id"
+              :class="['group/ws relative flex h-10 items-center gap-1.5 px-3 border-b-2', rt.workspace === w.id ? 'border-accent' : 'border-transparent hover:bg-hover']"
+              @click="switchWorkspace(w.id)">
+              <span :class="['text-md', rt.workspace === w.id ? 'font-strong text-accent' : 'text-fg-muted']">{{ w.label }}</span>
+              <span v-if="w.key" class="text-sm text-fg-muted">{{ shortcutLabel(w.key) }}</span>
+              <span v-if="workspaces.length > 1" role="button" :data-testid="`ws-close-${w.id}`" title="Delete workspace"
+                class="absolute right-0 top-1 hidden size-4 items-center justify-center rounded-xs text-fg-muted hover:bg-hover hover:text-fg group-hover/ws:flex"
+                @click.stop="removeWorkspace(w)"><X :size="10" /></span>
+            </button>
+          </ContextMenuTrigger>
+          <ContextMenuPortal>
+            <ContextMenuContent class="z-[150] min-w-44 rounded-md border border-muted bg-surface p-1 text-md shadow-2xl">
+              <ContextMenuItem class="menu-item" @select="renameWs(w)">Rename…</ContextMenuItem>
+              <ContextMenuItem v-if="rt.workspace === w.id" class="menu-item" @select="resetWorkspace()">Reset layout</ContextMenuItem>
+              <ContextMenuSeparator class="my-1 h-px bg-muted" />
+              <ContextMenuItem class="menu-item text-danger" data-testid="ws-delete" :disabled="workspaces.length <= 1" @select="removeWorkspace(w)">Delete workspace</ContextMenuItem>
+            </ContextMenuContent>
+          </ContextMenuPortal>
+        </ContextMenuRoot>
       </div>
       <span class="h-4 w-px bg-muted" />
       <button class="flex size-6 items-center justify-center rounded-sm text-fg-muted hover:bg-hover hover:text-fg" title="Save current layout as a new workspace" data-testid="ws-add" @click="addWorkspace"><Plus :size="12" /></button>
@@ -117,6 +142,7 @@ function addWorkspace() {
             <DropdownMenuSeparator class="my-1 h-px bg-muted" />
             <DropdownMenuItem class="menu-item" @select="resetWorkspace()">Reset layout</DropdownMenuItem>
             <DropdownMenuItem class="menu-item" @select="addWorkspace()">Save layout as workspace</DropdownMenuItem>
+            <DropdownMenuItem v-if="hiddenWorkspaces.length" class="menu-item" @select="restoreDefaultWorkspaces()">Restore default workspaces</DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenuPortal>
       </DropdownMenuRoot>

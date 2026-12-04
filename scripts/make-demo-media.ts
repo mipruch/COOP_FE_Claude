@@ -31,7 +31,8 @@ for (const v of videos) {
     v.colors.map((c, i) => `c${i}=${c}`).join(':')
   const text = [
     `drawtext=fontfile=${font}:text='${v.title}':fontcolor=white@0.85:fontsize=54:x=(w-tw)/2:y=h/2-60:shadowcolor=black@0.4:shadowx=2:shadowy=2`,
-    `drawtext=fontfile=${font}:text='%{pts\\:hms}':fontcolor=white@0.9:fontsize=40:x=(w-tw)/2:y=h/2+10`,
+    // frame timecode HH:MM:SS:FF (25 fps), like the app's timecodes
+    `drawtext=fontfile=${font}:timecode='00\\:00\\:00\\:00':rate=25:fontcolor=white@0.9:fontsize=40:x=(w-tw)/2:y=h/2+10`,
     // moving bar so motion/seek is obvious during usability tests
     `drawbox=x='mod(t*160\\,w)':y=h-24:w=80:h=8:color=white@0.7:t=fill`,
   ].join(',')

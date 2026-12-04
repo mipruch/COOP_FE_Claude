@@ -110,10 +110,10 @@ export function signalPath(doc: ProjectDoc, ref: EntityRef | null): { nodes: Set
   return { nodes, edges }
 }
 
-/** LiveThumb layers drawing a whole group: each member in its horizontal slice */
+/** LiveThumb layers drawing a whole group: each member at its place in the group frame (rect y down) */
 export const groupLayers = (doc: ProjectDoc, gid: Id) => (byId(doc.groups, gid)?.regionIds ?? []).map((rid) => {
   const s = groupSlice(doc, rid)
-  return { regionId: rid, rect: { x: s?.u0 ?? 0, y: 0, w: (s?.u1 ?? 1) - (s?.u0 ?? 0), h: 1 } }
+  return { regionId: rid, rect: s ? { x: s.u0, y: 1 - s.v1, w: s.u1 - s.u0, h: s.v1 - s.v0 } : { x: 0, y: 0, w: 1, h: 1 } }
 })
 
 // ---------- feed description (Regions & Feeds) ----------

@@ -13,7 +13,7 @@ const clip = (id: string, layerId: string, start: number, len: number, extra: Pa
 })
 const layer = (id: string) => ({ id, name: id, color: '#fff', target: null, opacity: 1, volume: 1, visible: true, locked: false })
 function tl(clips: Clip[]): Timeline {
-  return { id: 't', name: 'T', duration: 100, loop: false, layers: [layer('L1'), layer('L2')], clips, cues: [{ id: 'q1', name: 'A', time: 10 }, { id: 'q2', name: 'B', time: 50 }] }
+  return { id: 't', name: 'T', duration: 100, loop: false, fps: 25, layers: [layer('L1'), layer('L2')], clips, cues: [{ id: 'q1', name: 'A', time: 10 }, { id: 'q2', name: 'B', time: 50 }] }
 }
 const get = (t: Timeline, id: string) => t.clips.find((c) => c.id === id)!
 const span = (t: Timeline, id: string) => [get(t, id).start, clipEnd(get(t, id))]

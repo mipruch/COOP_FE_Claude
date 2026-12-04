@@ -19,8 +19,8 @@ export interface Command {
   icon?: Component
   /** e.g. "mod+shift+n", "alt+1", "space", "delete", "f2", "?" (mod = ⌘ on mac, Ctrl elsewhere) */
   shortcut?: string | string[]
-  /** shortcut only fires when the focused panel starts with this id (e.g. "timeline") */
-  scope?: string
+  /** shortcut only fires when the focused panel is (or starts with "<scope>:") one of these ids */
+  scope?: string | string[]
   /** entity kinds whose context menu shows this command */
   contexts?: EntityKind[]
   /** palette subtitle, e.g. "Layout", "Choose a PC" */
@@ -67,6 +67,18 @@ export async function runCommand(id: string, target?: EntityRef | null, args?: R
   const ctx = makeCtx(target, args)
   if (!isEnabled(c, ctx)) return
   await c.run(ctx)
+}
+
+export const inScope = (scope: Command['scope'], panel: string) =>
+  !scope || (Array.isArray(scope) ? scope : [scope]).some((s) => panel === s || panel.startsWith(s + ':'))
+
+// ---------- select all (mod+A): each panel registers what "everything" means for it ----------
+const selectAllProviders = new Map<string, () => EntityRef[]>()
+/** `panel` is a dock panel id (matched like a command scope); the provider returns the panel's visible objects */
+export function registerSelectAll(panel: string, fn: () => EntityRef[]) { selectAllProviders.set(panel, fn) }
+export function selectAllFor(panel: string): EntityRef[] | null {
+  for (const [k, fn] of selectAllProviders) if (inScope(k, panel)) return fn()
+  return null
 }
 
 /** commands for a context menu on `kind`, grouped by menuSection */

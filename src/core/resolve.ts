@@ -215,25 +215,49 @@ export function regionStack(doc: ProjectDoc, regionId: Id, clock: ClockFn, feeds
   return out
 }
 
-/** UV slice of a grouped region inside its group's frame (content spans the group, UC7) */
-export function groupSlice(doc: ProjectDoc, regionId: Id): { u0: number; u1: number; groupId: Id } | null {
-  const r = byId(doc.regions, regionId)
-  const g = r?.groupId ? byId(doc.groups, r.groupId) : undefined
-  if (!r || !g) return null
-  const members = g.regionIds.map((id) => byId(doc.regions, id)).filter(Boolean) as Region[]
-  const total = members.reduce((s, m) => s + m.width, 0) || 1
-  let x = 0
-  for (const m of members) {
-    if (m.id === regionId) return { u0: x / total, u1: (x + m.width) / total, groupId: g.id }
-    x += m.width
-  }
-  return null
-}
-
-export const groupSize = (doc: ProjectDoc, groupId: Id) => {
+// ---------- group geometry (UC6/7): members may sit anywhere in 2D, even overlapping (projection blending) ----------
+export interface MemberRect { regionId: Id; x: number; y: number; w: number; h: number } // px, y down, relative to the frame
+export interface GroupFrame { width: number; height: number; rects: MemberRect[] }
+/** the group's content frame = bounding box of its members (group-local, 1000 px = 1 m, rotation ignored) */
+export function groupFrame(doc: ProjectDoc, groupId: Id): GroupFrame {
   const g = byId(doc.groups, groupId)
   const rs = (g?.regionIds ?? []).map((id) => byId(doc.regions, id)).filter(Boolean) as Region[]
-  return { width: rs.reduce((s, r) => s + r.width, 0), height: Math.max(0, ...rs.map((r) => r.height)) }
+  if (!rs.length) return { width: 0, height: 0, rects: [] }
+  const raw = rs.map((r) => {
+    const w = r.width * Math.abs(r.pose.scale.x || 1), h = r.height * Math.abs(r.pose.scale.y || 1)
+    return { regionId: r.id, x: r.pose.pos.x * 1000 - w / 2, y: -r.pose.pos.y * 1000 - h / 2, w, h }
+  })
+  const minX = Math.min(...raw.map((q) => q.x)), minY = Math.min(...raw.map((q) => q.y))
+  const maxX = Math.max(...raw.map((q) => q.x + q.w)), maxY = Math.max(...raw.map((q) => q.y + q.h))
+  const k = (n: number) => Math.round(n * 1000) / 1000 // metres → px rounding noise
+  return {
+    width: Math.round(maxX - minX), height: Math.round(maxY - minY),
+    rects: raw.map((q) => ({ regionId: q.regionId, x: k(q.x - minX), y: k(q.y - minY), w: k(q.w), h: k(q.h) })),
+  }
+}
+export const groupSize = (doc: ProjectDoc, groupId: Id) => { const f = groupFrame(doc, groupId); return { width: f.width, height: f.height } }
+
+/** UV slice (0..1, v up) of a grouped region inside its group's frame: content spans the whole group (UC7) */
+export function groupSlice(doc: ProjectDoc, regionId: Id): { u0: number; u1: number; v0: number; v1: number; groupId: Id } | null {
+  const r = byId(doc.regions, regionId)
+  if (!r?.groupId) return null
+  const f = groupFrame(doc, r.groupId)
+  const q = f.rects.find((x) => x.regionId === regionId)
+  if (!q || !f.width || !f.height) return null
+  return { u0: q.x / f.width, u1: (q.x + q.w) / f.width, v0: 1 - (q.y + q.h) / f.height, v1: 1 - q.y / f.height, groupId: r.groupId }
+}
+
+/** overlapping member pairs (blend zones), in frame px */
+export function groupOverlaps(doc: ProjectDoc, groupId: Id): { a: Id; b: Id; x: number; y: number; w: number; h: number }[] {
+  const { rects } = groupFrame(doc, groupId)
+  const out: { a: Id; b: Id; x: number; y: number; w: number; h: number }[] = []
+  for (let i = 0; i < rects.length; i++) for (let j = i + 1; j < rects.length; j++) {
+    const A = rects[i], B = rects[j]
+    const x = Math.max(A.x, B.x), y = Math.max(A.y, B.y)
+    const w = Math.min(A.x + A.w, B.x + B.w) - x, h = Math.min(A.y + A.h, B.y + B.h) - y
+    if (w > 0.5 && h > 0.5) out.push({ a: A.regionId, b: B.regionId, x, y, w: Math.round(w), h: Math.round(h) })
+  }
+  return out
 }
 
 // ---------- signal: outputs → regions, LIVE flags, warnings, distribution needs ----------
@@ -299,7 +323,19 @@ export function fmtTime(sec: number, withFrames = false, fps = 25): string {
   const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), ss = Math.floor(s % 60)
   const p = (n: number) => String(n).padStart(2, '0')
   const base = h ? `${p(h)}:${p(m)}:${p(ss)}` : `${p(m)}:${p(ss)}`
-  return withFrames ? `${p(h)}:${p(m)}:${p(ss)}:${p(Math.floor((s % 1) * fps))}` : base
+  return withFrames ? `${p(h)}:${p(m)}:${p(ss)}:${p(Math.min(fps - 1, Math.floor((s % 1) * fps + 1e-6)))}` : base
+}
+/** SMPTE-style timecode HH:MM:SS:FF at `fps` */
+export const fmtTC = (sec: number, fps = 25) => fmtTime(sec, true, fps)
+/** parse "HH:MM:SS:FF", "MM:SS:FF", "SS:FF" or plain frames ("125") back to seconds; null if invalid */
+export function parseTC(text: string, fps = 25): number | null {
+  const t = text.trim()
+  if (!/^\d+(:\d+){0,3}$/.test(t)) return null
+  const parts = t.split(':').map(Number)
+  if (parts.length === 1) return parts[0] / fps
+  const ff = parts.pop()!, ss = parts.pop() ?? 0, mm = parts.pop() ?? 0, hh = parts.pop() ?? 0
+  if (ff >= fps || ss >= 60 || mm >= 60) return null
+  return hh * 3600 + mm * 60 + ss + ff / fps
 }
 export function fmtBytes(b: number): string {
   if (b >= 1024 ** 3) return `${(b / 1024 ** 3).toFixed(1)} GB`

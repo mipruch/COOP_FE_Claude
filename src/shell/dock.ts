@@ -10,6 +10,14 @@ import type { EntityRef } from '@/core/model'
 export const dockApi = shallowRef<DockviewApi | null>(null)
 const saved = new Map<WorkspaceId, SerializedDockview>()
 export const customWorkspaces = shallowRef<{ id: WorkspaceId; label: string }[]>([])
+/** built-in workspaces the user deleted (Alt+N or "Restore default workspaces" brings them back) */
+export const hiddenWorkspaces = shallowRef<WorkspaceId[]>([])
+/** user-renamed labels */
+export const workspaceLabels = shallowRef<Partial<Record<WorkspaceId, string>>>({})
+export const visibleWorkspaces = () => [
+  ...WORKSPACES.filter((w) => !hiddenWorkspaces.value.includes(w.id)).map((w) => ({ id: w.id, label: workspaceLabels.value[w.id] ?? w.label, key: w.key })),
+  ...customWorkspaces.value.map((c) => ({ id: c.id, label: workspaceLabels.value[c.id] ?? c.label, key: '' })),
+]
 
 function size() {
   const el = document.querySelector('.dockview-theme-coop') as HTMLElement | null
@@ -28,6 +36,7 @@ export function switchWorkspace(ws: WorkspaceId) {
   const rt = useRuntime()
   const api = dockApi.value
   if (api && rt.workspace !== ws) saved.set(rt.workspace, api.toJSON())
+  if (hiddenWorkspaces.value.includes(ws)) hiddenWorkspaces.value = hiddenWorkspaces.value.filter((x) => x !== ws)
   rt.workspace = ws
   loadWorkspace(ws)
 }
@@ -47,6 +56,20 @@ export function saveCustomWorkspace(label: string) {
   customWorkspaces.value = [...customWorkspaces.value, { id, label }]
   rt.workspace = id
 }
+
+/** delete a workspace (custom ones are gone; built-ins are hidden). The last one cannot be deleted. */
+export function deleteWorkspace(id: WorkspaceId): boolean {
+  const rt = useRuntime()
+  const rest = visibleWorkspaces().filter((w) => w.id !== id)
+  if (!rest.length) return false
+  saved.delete(id)
+  if (customWorkspaces.value.some((c) => c.id === id)) customWorkspaces.value = customWorkspaces.value.filter((c) => c.id !== id)
+  else hiddenWorkspaces.value = [...hiddenWorkspaces.value, id]
+  if (rt.workspace === id) { rt.workspace = rest[0].id; loadWorkspace(rest[0].id) } // no save: the deleted layout is dropped
+  return true
+}
+export function renameWorkspace(id: WorkspaceId, label: string) { workspaceLabels.value = { ...workspaceLabels.value, [id]: label } }
+export function restoreDefaultWorkspaces() { hiddenWorkspaces.value = [] }
 
 export const hasPanel = (id: string) => !!dockApi.value?.getPanel(id)
 

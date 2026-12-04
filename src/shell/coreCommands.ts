@@ -1,11 +1,11 @@
 // App-wide commands: navigation, undo/redo, Preview/Live, generic rename/delete/duplicate.
 import { ArrowRight, Copy, LayoutGrid, Pencil, Redo2, Search, Sparkles, Trash2, Undo2, Eye, Radio, RotateCcw, Keyboard, Save, Bug, Crosshair, Network, Server, HardDrive } from 'lucide-vue-next'
-import { defineCommands, setContextProvider, type CommandCtx } from '@/core/commands'
+import { defineCommands, selectAllFor, setContextProvider, type CommandCtx } from '@/core/commands'
 import type { EntityKind, EntityRef } from '@/core/model'
 import { useProject } from '@/core/store/project'
 import { useRuntime } from '@/core/store/runtime'
-import { deleteEntity, duplicateEntity, findEntity, KIND_LABEL } from '@/core/entities'
-import { askText } from '@/ui/dialog'
+import { deleteEntity, duplicateEntity, findEntity, folderItems, KIND_LABEL } from '@/core/entities'
+import { askText, confirm } from '@/ui/dialog'
 import { dockApi, ensurePanel, hasPanel, closePanel, reveal, switchWorkspace } from './dock'
 import { WORKSPACES } from './panels'
 
@@ -57,6 +57,11 @@ export function registerCoreCommands() {
     { id: 'help.shortcuts', title: 'Keyboard shortcuts', group: 'View', icon: Keyboard, shortcut: '?', run: () => { rt.shortcutsOpen = !rt.shortcutsOpen } },
     { id: 'debug.moderator', title: 'Test moderator panel', group: 'Debug', icon: Bug, shortcut: 'ctrl+shift+d', run: () => { rt.moderatorOpen = !rt.moderatorOpen } },
     {
+      id: 'edit.selectAll', title: 'Select all', group: 'Edit', shortcut: 'mod+a', hidden: true,
+      when: () => selectAllFor(rt.focusedPanel) !== null,
+      run: () => { const all = selectAllFor(rt.focusedPanel) ?? []; rt.selection = all; for (const r of all) rt.lastByKind[r.kind] = r },
+    },
+    {
       id: 'edit.escape', title: 'Deselect', group: 'Edit', shortcut: 'escape', hidden: true,
       run: () => { if (rt.renaming) rt.renaming = null; else rt.select(null) },
     },
@@ -93,10 +98,13 @@ export function registerCoreCommands() {
     {
       id: 'entity.delete', title: 'Delete', group: 'Edit', icon: Trash2, shortcut: 'delete', contexts: ALL, menuSection: 9, danger: true, hidden: true,
       when: (c) => !!c.target && c.target.kind !== 'output',
-      run: (c) => {
+      run: async (c) => {
         const ts = targets(c)
         if (!ts.length) return
         const name = ts.length > 1 ? `${ts.length} ${KIND_LABEL[ts[0].kind].toLowerCase()}s` : findEntity(pj.doc, ts[0])?.name ?? KIND_LABEL[ts[0].kind]
+        // a folder takes its contents with it: ask first when it is not empty
+        const inside = ts.filter((t) => t.kind === 'folder').flatMap((t) => folderItems(pj.doc, t.id))
+        if (inside.length && !(await confirm(`Delete ${name} and everything in it?`, `${inside.length} item${inside.length > 1 ? 's' : ''} inside will be deleted too: ${inside.slice(0, 5).map((r) => findEntity(pj.doc, r)?.name).join(', ')}${inside.length > 5 ? '…' : ''}. You can undo this.`, 'Delete', true))) return
         pj.commit(`Delete ${name}`, (d) => { for (const t of ts) deleteEntity(d, t) })
         rt.select(null)
         rt.toast({ kind: 'info', title: `Deleted ${name}`, action: { label: 'Undo', run: () => pj.undo() } })

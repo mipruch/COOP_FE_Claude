@@ -1,6 +1,6 @@
 // Global keyboard dispatcher. Focus-aware: scoped shortcuts fire only in their panel,
 // and nothing but modifier combos fires while typing in an input.
-import { allCommands, isEnabled, isMac, makeCtx, type Command } from './commands'
+import { allCommands, inScope, isEnabled, isMac, makeCtx, type Command } from './commands'
 
 const KEY_ALIAS: Record<string, string> = { ' ': 'space', '+': 'plus', '=': 'plus', '-': 'minus', esc: 'escape', del: 'delete' }
 
@@ -51,7 +51,7 @@ export function installShortcuts(getFocusedPanel: () => string) {
     for (const c of cands as Command[]) {
       const specs = Array.isArray(c.shortcut) ? c.shortcut : [c.shortcut!]
       if (!specs.some((s) => matches(s, e))) continue
-      if (c.scope && panel !== c.scope && !panel.startsWith(c.scope + ':')) continue
+      if (!inScope(c.scope, panel)) continue
       if (typing && !(e.metaKey || e.ctrlKey) && !specs.some((s) => s.startsWith('escape'))) continue
       if (typing && (e.metaKey || e.ctrlKey) && ['z', 'a', 'c', 'v', 'x'].includes(e.key.toLowerCase())) continue // native text editing
       if (!isEnabled(c, ctx)) continue

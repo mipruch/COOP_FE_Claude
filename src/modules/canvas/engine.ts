@@ -419,8 +419,7 @@ export class CanvasEngine {
         if (g && s) {
           const gs = groupSize(doc, g.id)
           fw = gs.width; fh = gs.height
-          const v0 = (fh - r.height) / 2 / fh
-          slice = { u0: s.u0, u1: s.u1, v0, v1: v0 + r.height / fh }
+          slice = { u0: s.u0, u1: s.u1, v0: s.v0, v1: s.v1 }
         }
         const scaling = g?.scaling ?? r.scaling
         const playing = !!play[this.transportKey(f, r.id)]?.playing

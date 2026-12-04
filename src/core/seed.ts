@@ -87,7 +87,7 @@ const layers: Layer[] = [
 ]
 
 const mainShow: Timeline = {
-  id: 'tl_main', name: 'Main Show', duration: 300, loop: false, layers,
+  id: 'tl_main', name: 'Main Show', duration: 300, loop: false, fps: 25, layers,
   clips: [
     clip('c_intro', 'l1', 'Intro – Main', A('a_intro'), 0, 0, 42),
     clip('c_forest', 'l1', 'Scene_02_Forest.mov', A('a_forest'), 42, 0, 71),
@@ -105,7 +105,7 @@ const mainShow: Timeline = {
 }
 
 const rehearsal: Timeline = {
-  id: 'tl_rehearsal', name: 'Rehearsal', duration: 120, loop: true,
+  id: 'tl_rehearsal', name: 'Rehearsal', duration: 120, loop: true, fps: 25,
   layers: [{ id: 'lr1', name: 'Main Projection', color: '#548AFF', target: null, opacity: 1, volume: 0.8, visible: true, locked: false }],
   clips: [clip('c_r1', 'lr1', 'Logo_Reveal.mov', A('a_logo'), 0, 0, 20, { layerId: 'lr1' }), clip('c_r2', 'lr1', 'Intro_Black_Hall.mov', A('a_intro'), 20, 0, 42, { layerId: 'lr1' })],
   cues: [],

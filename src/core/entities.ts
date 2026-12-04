@@ -47,6 +47,13 @@ export function renameEntity(doc: ProjectDoc, ref: EntityRef, name: string) {
   if (e && 'name' in e && ref.kind !== 'playlistItem') e.name = name.trim() || e.name
 }
 
+/** what lives in a folder */
+export const folderItems = (doc: ProjectDoc, folderId: Id): EntityRef[] => [
+  ...doc.assets.filter((a) => a.folderId === folderId).map((a): EntityRef => ({ kind: 'asset', id: a.id })),
+  ...doc.pcs.filter((p) => p.folderId === folderId).map((p): EntityRef => ({ kind: 'pc', id: p.id })),
+  ...doc.displays.filter((d) => d.folderId === folderId).map((d): EntityRef => ({ kind: 'display', id: d.id })),
+]
+
 /** remove an entity and every dangling reference to it. Returns a short description. */
 export function deleteEntity(doc: ProjectDoc, ref: EntityRef): string {
   const id = ref.id
@@ -57,7 +64,8 @@ export function deleteEntity(doc: ProjectDoc, ref: EntityRef): string {
       return 'asset'
     }
     case 'folder':
-      for (const c of [...doc.assets, ...doc.pcs, ...doc.displays] as { folderId: Id | null }[]) if (c.folderId === id) c.folderId = null
+      // the folder's contents go with it (assets, PCs, displays — each through its own cleanup)
+      for (const r of folderItems(doc, id)) deleteEntity(doc, r)
       doc.folders = doc.folders.filter((f) => f.id !== id)
       return 'folder'
     case 'timeline':

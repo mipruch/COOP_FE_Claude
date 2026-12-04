@@ -44,6 +44,23 @@ export const useRuntime = defineStore('runtime', () => {
     else if (mode === 'toggle') selection.value = has >= 0 ? selection.value.filter((_, i) => i !== has) : [...selection.value, ref]
     else if (has < 0) selection.value = [...selection.value, ref]
   }
+  /** shift-click range: everything between the anchor (last plain / toggle click) and `ref` in `ordered` */
+  let anchor: EntityRef | null = null
+  function selectRange(ordered: EntityRef[], ref: EntityRef) {
+    const same = (a: EntityRef, b: EntityRef) => a.kind === b.kind && a.id === b.id
+    const i = anchor ? ordered.findIndex((x) => same(x, anchor!)) : -1
+    const j = ordered.findIndex((x) => same(x, ref))
+    if (i < 0 || j < 0) { select(ref, 'add'); anchor = ref; return }
+    const [a, b] = i < j ? [i, j] : [j, i]
+    selection.value = [...ordered.slice(a, b + 1).filter((x) => !same(x, ref)), ref] // clicked item = primary
+    lastByKind[ref.kind] = ref
+  }
+  /** list click: plain = replace, ⌘/Ctrl = toggle, Shift = range over `ordered` */
+  function clickSelect(ref: EntityRef, e: { shiftKey: boolean; metaKey: boolean; ctrlKey: boolean }, ordered: EntityRef[]) {
+    if (e.shiftKey) return selectRange(ordered, ref)
+    select(ref, e.metaKey || e.ctrlKey ? 'toggle' : 'replace')
+    anchor = ref
+  }
   const isSelected = (kind: EntityRef['kind'], id: Id) => selection.value.some((s) => s.kind === kind && s.id === id)
   const selectedIds = (kind: EntityRef['kind']) => selection.value.filter((s) => s.kind === kind).map((s) => s.id)
 
@@ -95,7 +112,7 @@ export const useRuntime = defineStore('runtime', () => {
 
   return {
     pcs, distribution, transcode, play, showTimelineId, playState,
-    selection, primary, select, lastByKind, isSelected, selectedIds,
+    selection, primary, select, selectRange, clickSelect, lastByKind, isSelected, selectedIds,
     workspace, focusedPanel, openTimeline, openPlaylist, paletteOpen, paletteQuery, moderatorOpen, shortcutsOpen, revealTick, renaming, timeScale,
     toasts, toast, dismissToast, pcCounts, distributingCount, pcStatus,
   }
