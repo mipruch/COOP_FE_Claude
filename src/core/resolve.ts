@@ -1,0 +1,308 @@
+// Pure "execution" of the project graph: what plays where, and what each output shows.
+// No Vue / DOM here so it runs under `bun test` natively.
+import type {
+  Asset, AssetVersion, Clip, Id, PCStatus, Playlist, ProjectDoc, Region, SourceRef, Timeline, Transform, BlendMode,
+} from './model'
+
+export const IMAGE_HOLD = 10 // default seconds for a still in a sequence
+export const MAX_DEPTH = 8
+
+// ---------- lookup helpers ----------
+export const byId = <T extends { id: Id }>(arr: T[], id: Id | null | undefined) => (id ? arr.find((x) => x.id === id) : undefined)
+export function currentVersion(a: Asset, n = a.currentVersion): AssetVersion | undefined {
+  return a.versions.find((v) => v.n === n) ?? a.versions[a.versions.length - 1]
+}
+
+// ---------- durations ----------
+export function assetDuration(a: Asset): number {
+  const v = currentVersion(a)
+  if (!v) return 0
+  return a.kind === 'image' || !v.duration ? IMAGE_HOLD : v.duration
+}
+
+export function itemDuration(doc: ProjectDoc, item: { source: SourceRef; hold?: number }, stack: Id[] = []): number {
+  if (item.hold != null) return item.hold
+  return sourceDuration(doc, item.source, stack)
+}
+
+export function sourceDuration(doc: ProjectDoc, src: SourceRef, stack: Id[] = []): number {
+  if (stack.includes(src.id) || stack.length > MAX_DEPTH) return 0
+  if (src.kind === 'asset') {
+    const a = byId(doc.assets, src.id)
+    return a ? assetDuration(a) : 0
+  }
+  if (src.kind === 'playlist') {
+    const p = byId(doc.playlists, src.id)
+    return p ? p.items.reduce((s, it) => s + itemDuration(doc, it, [...stack, src.id]), 0) : 0
+  }
+  const t = byId(doc.timelines, src.id)
+  return t ? timelineLength(t) : 0
+}
+
+export const clipLength = (c: Pick<Clip, 'in' | 'out' | 'speed'>) => Math.max(0, (c.out - c.in) / (c.speed || 1))
+export const clipEnd = (c: Clip) => c.start + clipLength(c)
+/** visible length: explicit duration, extended to fit the last clip */
+export function timelineLength(t: Timeline): number {
+  return Math.max(t.duration, ...t.clips.map(clipEnd), 0)
+}
+
+/** time inside the source for timeline time `t` (handles speed, loop and ping-pong) */
+export function clipSourceTime(c: Clip, t: number, srcDur: number): number {
+  const local = c.in + (t - c.start) * c.speed
+  if (srcDur <= 0) return local
+  if (c.mode === 'loop') return ((local % srcDur) + srcDur) % srcDur
+  if (c.mode === 'pingpong') {
+    const p = ((local % (2 * srcDur)) + 2 * srcDur) % (2 * srcDur)
+    return p <= srcDur ? p : 2 * srcDur - p
+  }
+  return Math.min(local, srcDur) // once & hold: freeze on last frame
+}
+
+export function activeClipsAt(t: Timeline, time: number): Clip[] {
+  return t.clips.filter((c) => time >= c.start && time < clipEnd(c))
+}
+
+/** playlist item playing at `time` (wraps when the playlist loops) */
+export function playlistItemAt(doc: ProjectDoc, p: Playlist, time: number, stack: Id[] = []) {
+  const durs = p.items.map((it) => itemDuration(doc, it, [...stack, p.id]))
+  const total = durs.reduce((a, b) => a + b, 0)
+  if (!total) return null
+  let t = p.loop ? ((time % total) + total) % total : Math.min(time, total - 1e-6)
+  for (let i = 0; i < p.items.length; i++) {
+    if (t < durs[i]) return { index: i, item: p.items[i], local: t, duration: durs[i], total }
+    t -= durs[i]
+  }
+  return null
+}
+
+// ---------- leaves: the flattened stack of media actually visible ----------
+export interface Leaf {
+  assetId: Id
+  version: number
+  /** seconds inside the asset */
+  time: number
+  opacity: number
+  blend: BlendMode
+  transform: Transform | null
+  volume: number
+  /** chain of clip ids from the outermost timeline down (for selection / highlighting) */
+  path: Id[]
+  missing: boolean
+}
+
+/**
+ * Flatten `src` at time `t` into leaf media, bottom → top.
+ * Nested timelines ignore their layers' own targets (precomp semantics).
+ */
+export function resolveLeaves(doc: ProjectDoc, src: SourceRef, t: number, stack: Id[] = [], path: Id[] = []): Leaf[] {
+  if (stack.includes(src.id) || stack.length > MAX_DEPTH) return []
+  if (src.kind === 'asset') {
+    const a = byId(doc.assets, src.id)
+    if (!a) return [{ assetId: src.id, version: 0, time: t, opacity: 1, blend: 'normal', transform: null, volume: 1, path, missing: true }]
+    const d = assetDuration(a)
+    const time = a.kind === 'image' ? 0 : d ? Math.min(Math.max(t, 0), d) : t
+    return [{ assetId: a.id, version: a.currentVersion, time, opacity: 1, blend: 'normal', transform: null, volume: 1, path, missing: false }]
+  }
+  if (src.kind === 'playlist') {
+    const p = byId(doc.playlists, src.id)
+    if (!p) return []
+    const at = playlistItemAt(doc, p, t, stack)
+    return at ? resolveLeaves(doc, at.item.source, at.local, [...stack, p.id], [...path, at.item.id]) : []
+  }
+  const tl = byId(doc.timelines, src.id)
+  return tl ? timelineLeaves(doc, tl, t, null, [...stack, tl.id], path) : []
+}
+
+/** leaves of a timeline; `layerFilter` restricts to some layers (top-level routing) */
+export function timelineLeaves(doc: ProjectDoc, tl: Timeline, t: number, layerFilter: ((layerId: Id) => boolean) | null, stack: Id[] = [tl.id], path: Id[] = []): Leaf[] {
+  const out: Leaf[] = []
+  // layers[0] is the top row → iterate bottom-up so later leaves draw on top
+  for (let li = tl.layers.length - 1; li >= 0; li--) {
+    const layer = tl.layers[li]
+    if (!layer.visible || (layerFilter && !layerFilter(layer.id))) continue
+    for (const c of tl.clips) {
+      if (c.layerId !== layer.id || t < c.start || t >= clipEnd(c)) continue
+      const st = clipSourceTime(c, t, sourceDuration(doc, c.source, stack))
+      for (const leaf of resolveLeaves(doc, c.source, st, stack, [...path, c.id])) {
+        out.push({
+          ...leaf,
+          opacity: leaf.opacity * c.opacity * layer.opacity,
+          blend: c.blend !== 'normal' ? c.blend : leaf.blend,
+          transform: leaf.transform ?? c.transform,
+          volume: leaf.volume * c.volume * layer.volume,
+        })
+      }
+    }
+  }
+  return out
+}
+
+/** true if putting `src` inside timeline `containerId` would create a cycle */
+export function wouldCycle(doc: ProjectDoc, containerId: Id, src: SourceRef, seen: Id[] = []): boolean {
+  if (src.kind === 'asset') return false
+  if (src.id === containerId) return true
+  if (seen.includes(src.id)) return false
+  const next = [...seen, src.id]
+  if (src.kind === 'playlist') {
+    const p = byId(doc.playlists, src.id)
+    return !!p?.items.some((it) => wouldCycle(doc, containerId, it.source, next))
+  }
+  const t = byId(doc.timelines, src.id)
+  return !!t?.clips.some((c) => wouldCycle(doc, containerId, c.source, next))
+}
+
+/** every asset id used (deep) by a source */
+export function assetsOf(doc: ProjectDoc, src: SourceRef, seen: Id[] = []): Set<Id> {
+  const s = new Set<Id>()
+  if (src.kind === 'asset') return s.add(src.id)
+  if (seen.includes(src.id)) return s
+  const next = [...seen, src.id]
+  const kids: SourceRef[] = src.kind === 'playlist'
+    ? byId(doc.playlists, src.id)?.items.map((i) => i.source) ?? []
+    : byId(doc.timelines, src.id)?.clips.map((c) => c.source) ?? []
+  for (const k of kids) for (const a of assetsOf(doc, k, next)) s.add(a)
+  return s
+}
+
+// ---------- routing: which content reaches which region ----------
+export type RegionFeed =
+  | { via: 'feed'; source: SourceRef; groupId?: Id } // direct (or via group feed)
+  | { via: 'layer'; timelineId: Id; layerIds: Id[]; groupId?: Id } // layers of a top-level timeline
+
+/** sources routed to each region. A region has one source owner (feed XOR layers), see ch. 6.2 */
+export function regionFeeds(doc: ProjectDoc): Record<Id, RegionFeed[]> {
+  const res: Record<Id, RegionFeed[]> = {}
+  for (const r of doc.regions) res[r.id] = []
+  for (const r of doc.regions) if (r.feed) res[r.id].push({ via: 'feed', source: r.feed })
+  for (const g of doc.groups) {
+    if (!g.feed) continue
+    for (const rid of g.regionIds) res[rid]?.push({ via: 'feed', source: g.feed, groupId: g.id })
+  }
+  for (const tl of doc.timelines) {
+    for (const layer of tl.layers) {
+      if (!layer.target) continue
+      const rids = layer.target.kind === 'region' ? [layer.target.id] : byId(doc.groups, layer.target.id)?.regionIds ?? []
+      const groupId = layer.target.kind === 'group' ? layer.target.id : undefined
+      for (const rid of rids) {
+        const list = res[rid]
+        if (!list) continue
+        const ex = list.find((f) => f.via === 'layer' && f.timelineId === tl.id) as Extract<RegionFeed, { via: 'layer' }> | undefined
+        if (ex) ex.layerIds.push(layer.id)
+        else list.push({ via: 'layer', timelineId: tl.id, layerIds: [layer.id], groupId })
+      }
+    }
+  }
+  return res
+}
+
+export type ClockFn = (kind: 'timeline' | 'playlist' | 'asset' | 'region', id: Id) => number
+
+/** what a region shows right now: leaves + the horizontal slice when it is part of a spanning group */
+export function regionStack(doc: ProjectDoc, regionId: Id, clock: ClockFn, feeds = regionFeeds(doc)): Leaf[] {
+  const out: Leaf[] = []
+  for (const f of feeds[regionId] ?? []) {
+    if (f.via === 'feed') {
+      const t = f.source.kind === 'asset' ? clock('region', f.groupId ?? regionId) : clock(f.source.kind, f.source.id)
+      const src = f.source
+      // a directly-fed asset loops on its region
+      const d = src.kind === 'asset' ? sourceDuration(doc, src) : 0
+      out.push(...resolveLeaves(doc, src, d ? t % d : t))
+    } else {
+      const tl = byId(doc.timelines, f.timelineId)
+      if (tl) out.push(...timelineLeaves(doc, tl, clock('timeline', tl.id), (lid) => f.layerIds.includes(lid)))
+    }
+  }
+  return out
+}
+
+/** UV slice of a grouped region inside its group's frame (content spans the group, UC7) */
+export function groupSlice(doc: ProjectDoc, regionId: Id): { u0: number; u1: number; groupId: Id } | null {
+  const r = byId(doc.regions, regionId)
+  const g = r?.groupId ? byId(doc.groups, r.groupId) : undefined
+  if (!r || !g) return null
+  const members = g.regionIds.map((id) => byId(doc.regions, id)).filter(Boolean) as Region[]
+  const total = members.reduce((s, m) => s + m.width, 0) || 1
+  let x = 0
+  for (const m of members) {
+    if (m.id === regionId) return { u0: x / total, u1: (x + m.width) / total, groupId: g.id }
+    x += m.width
+  }
+  return null
+}
+
+export const groupSize = (doc: ProjectDoc, groupId: Id) => {
+  const g = byId(doc.groups, groupId)
+  const rs = (g?.regionIds ?? []).map((id) => byId(doc.regions, id)).filter(Boolean) as Region[]
+  return { width: rs.reduce((s, r) => s + r.width, 0), height: Math.max(0, ...rs.map((r) => r.height)) }
+}
+
+// ---------- signal: outputs → regions, LIVE flags, warnings, distribution needs ----------
+export interface RegionSignal {
+  outputs: { pcId: Id; outputId: Id; mappingId: Id }[]
+  live: boolean
+  hasContent: boolean
+  warnings: string[]
+  feeds: RegionFeed[]
+}
+export interface Signal {
+  regions: Record<Id, RegionSignal>
+  /** outputId → region ids it shows */
+  outputs: Record<Id, Id[]>
+  /** assetId → pc ids that must hold the file */
+  assetPCs: Record<Id, Id[]>
+}
+
+export function resolveSignal(doc: ProjectDoc, pcStatus: (pcId: Id) => PCStatus): Signal {
+  const feeds = regionFeeds(doc)
+  const regions: Record<Id, RegionSignal> = {}
+  const outputs: Record<Id, Id[]> = {}
+  const assetPCs: Record<Id, Set<Id>> = {}
+
+  for (const m of doc.mappings) (outputs[m.outputId] ??= []).push(m.regionId)
+
+  for (const r of doc.regions) {
+    const maps = doc.mappings.filter((m) => m.regionId === r.id)
+    const f = feeds[r.id] ?? []
+    const warnings: string[] = []
+    const online = maps.filter((m) => {
+      const s = pcStatus(m.pcId)
+      return s === 'online' || s === 'warning'
+    })
+    if (!maps.length) warnings.push('Not mapped to any output')
+    for (const m of maps) {
+      const pc = byId(doc.pcs, m.pcId)
+      const o = pc?.outputs.find((x) => x.id === m.outputId)
+      const s = pcStatus(m.pcId)
+      if (s === 'offline' || s === 'booting') warnings.push(`${pc?.name ?? m.pcId} is ${s}`)
+      if (o && (Math.round(o.width * m.crop.w) !== r.width || Math.round(o.height * m.crop.h) !== r.height))
+        warnings.push(`${pc?.name} ${o.name} is ${Math.round(o.width * m.crop.w)}×${Math.round(o.height * m.crop.h)}, region is ${r.width}×${r.height}`)
+    }
+    if (f.length > 1 && f.some((x) => x.via === 'feed') && f.some((x) => x.via === 'layer')) warnings.push('Fed both directly and by a timeline layer')
+    // which assets reach this region → its PCs need them
+    const used = new Set<Id>()
+    for (const x of f) {
+      if (x.via === 'feed') for (const a of assetsOf(doc, x.source)) used.add(a)
+      else {
+        const tl = byId(doc.timelines, x.timelineId)
+        for (const c of tl?.clips ?? []) if (x.layerIds.includes(c.layerId)) for (const a of assetsOf(doc, c.source)) used.add(a)
+      }
+    }
+    for (const a of used) for (const m of maps) (assetPCs[a] ??= new Set()).add(m.pcId)
+    regions[r.id] = { outputs: maps.map((m) => ({ pcId: m.pcId, outputId: m.outputId, mappingId: m.id })), live: online.length > 0 && f.length > 0, hasContent: f.length > 0, warnings, feeds: f }
+  }
+  return { regions, outputs, assetPCs: Object.fromEntries(Object.entries(assetPCs).map(([k, v]) => [k, [...v]])) }
+}
+
+// ---------- formatting ----------
+export function fmtTime(sec: number, withFrames = false, fps = 25): string {
+  const s = Math.max(0, sec)
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), ss = Math.floor(s % 60)
+  const p = (n: number) => String(n).padStart(2, '0')
+  const base = h ? `${p(h)}:${p(m)}:${p(ss)}` : `${p(m)}:${p(ss)}`
+  return withFrames ? `${p(h)}:${p(m)}:${p(ss)}:${p(Math.floor((s % 1) * fps))}` : base
+}
+export function fmtBytes(b: number): string {
+  if (b >= 1024 ** 3) return `${(b / 1024 ** 3).toFixed(1)} GB`
+  if (b >= 1024 ** 2) return `${Math.round(b / 1024 ** 2)} MB`
+  return `${Math.round(b / 1024)} KB`
+}

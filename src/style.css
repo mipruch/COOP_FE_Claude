@@ -1,0 +1,133 @@
+@import 'tailwindcss';
+@import 'dockview-vue/dist/styles/dockview.css';
+@import '@vue-flow/core/dist/style.css';
+
+/* ---- Design tokens: Figma "02 – Design System" variables ---- */
+@theme {
+  --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro', Inter, 'Segoe UI', system-ui, sans-serif;
+  --font-mono: 'SF Mono', ui-monospace, Menlo, monospace;
+
+  --color-bg: #1a1a1a; /* Background / Canvas */
+  --color-surface: #2a2a2a; /* Plocha */
+  --color-muted: #3d3d3d; /* Background Muted — borders, separators */
+  --color-fg: #ffffff;
+  --color-fg-muted: #aeaeae;
+  --color-hover: rgb(255 255 255 / 0.05);
+  --color-grid: rgb(255 255 255 / 0.05);
+
+  --color-accent: #548aff;
+  --color-accent-subtle: rgb(84 138 255 / 0.14);
+  --color-accent-border: rgb(84 138 255 / 0.6);
+
+  --color-success: #4ade80;
+  --color-success-subtle: rgb(74 222 128 / 0.14);
+  --color-warning: #ffe054;
+  --color-warning-subtle: rgb(255 224 84 / 0.14);
+  --color-danger: #f0524f;
+  --color-danger-subtle: rgb(240 82 79 / 0.14);
+
+  --color-node-pc: #548aff;
+  --color-node-region: #2ec4a6;
+  --color-node-region-subtle: rgb(46 196 166 / 0.16);
+  --color-node-group: #a178ff;
+  --color-node-group-subtle: rgb(161 120 255 / 0.2);
+  --color-node-timeline: #c4c42e;
+  --color-node-timeline-subtle: rgb(196 196 46 / 0.16);
+  --color-node-asset: #c42e77;
+  --color-node-asset-subtle: rgb(196 46 119 / 0.16);
+  --color-node-cue: #c42e2e;
+  --color-node-cue-subtle: rgb(196 46 46 / 0.2);
+  --color-node-playlist: #548aff;
+  --color-node-playlist-subtle: rgb(84 138 255 / 0.18);
+
+  --color-chart-usage: rgb(84 138 255 / 0.18);
+  --color-chart-memory: rgb(161 120 255 / 0.18);
+  --color-chart-temp: rgb(255 224 84 / 0.18);
+
+  /* type scale: SM 10 / MD 12 / LG 14 (line-height 100% in Figma; 1.2 reads better in HTML) */
+  --text-sm: 10px;
+  --text-sm--line-height: 1.2;
+  --text-md: 12px;
+  --text-md--line-height: 1.2;
+  --text-lg: 14px;
+  --text-lg--line-height: 1.2;
+  --text-xl: 16px;
+
+  --radius-xs: 2px;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+
+  --font-weight-strong: 590;
+}
+
+@layer base {
+  html, body, #app { height: 100%; margin: 0; overflow: hidden; }
+  body {
+    background: var(--color-bg);
+    color: var(--color-fg);
+    font-family: var(--font-sans);
+    font-size: var(--text-md);
+    -webkit-font-smoothing: antialiased;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  input, textarea, [contenteditable] { user-select: text; -webkit-user-select: text; }
+  button { cursor: default; }
+  * { scrollbar-width: thin; scrollbar-color: #3d3d3d transparent; }
+  ::-webkit-scrollbar { width: 8px; height: 8px; }
+  ::-webkit-scrollbar-thumb { background: #3d3d3d; border-radius: 4px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  :focus-visible { outline: 1px solid var(--color-accent); outline-offset: -1px; }
+}
+
+@utility font-strong { font-weight: 590; }
+@utility tabular { font-variant-numeric: tabular-nums; }
+
+/* ---- dockview theme matching Figma panes ---- */
+.dockview-theme-coop {
+  --dv-paneview-active-outline-color: var(--color-accent);
+  --dv-tabs-and-actions-container-font-size: 12px;
+  --dv-tabs-and-actions-container-height: 30px;
+  --dv-tab-close-icon: none;
+  --dv-drag-over-background-color: rgb(84 138 255 / 0.15);
+  --dv-drag-over-border-color: var(--color-accent);
+  --dv-tabs-container-scrollbar-color: #3d3d3d;
+  --dv-group-view-background-color: var(--color-bg);
+  --dv-tabs-and-actions-container-background-color: var(--color-bg);
+  --dv-activegroup-visiblepanel-tab-background-color: transparent;
+  --dv-activegroup-hiddenpanel-tab-background-color: transparent;
+  --dv-inactivegroup-visiblepanel-tab-background-color: transparent;
+  --dv-inactivegroup-hiddenpanel-tab-background-color: transparent;
+  --dv-activegroup-visiblepanel-tab-color: var(--color-fg);
+  --dv-activegroup-hiddenpanel-tab-color: var(--color-fg-muted);
+  --dv-inactivegroup-visiblepanel-tab-color: var(--color-fg);
+  --dv-inactivegroup-hiddenpanel-tab-color: var(--color-fg-muted);
+  --dv-tab-divider-color: transparent;
+  --dv-separator-border: var(--color-muted);
+  --dv-paneview-header-border-color: var(--color-muted);
+  --dv-sash-color: transparent;
+  --dv-active-sash-color: var(--color-accent);
+  --dv-icon-hover-background-color: var(--color-hover);
+  --dv-floating-box-shadow: 0 12px 40px rgb(0 0 0 / 0.5);
+  --dv-border-radius: 0px;
+  --dv-tab-margin: 0;
+  background: var(--color-bg);
+  color: var(--color-fg);
+}
+.dockview-theme-coop .dv-groupview {
+  border: 1px solid var(--color-muted);
+  margin-left: -1px; margin-top: -1px; /* collapse double borders between neighbours */
+}
+.dockview-theme-coop .dv-groupview.dv-active-group { border-color: var(--color-accent); position: relative; z-index: 1; }
+.dockview-theme-coop .dv-tabs-and-actions-container { padding: 0 8px; gap: 4px; border-bottom: none; }
+.dockview-theme-coop .dv-tab { padding: 0 !important; min-width: 0; }
+.dockview-theme-coop .dv-tab:focus-within, .dockview-theme-coop .dv-tab:focus { outline: none; }
+.dockview-theme-coop .dv-tab.dv-active-tab .dv-default-tab, .dockview-theme-coop .dv-tab .dv-default-tab { padding: 0; }
+.dockview-theme-coop .dv-void-container { background: transparent; }
+.dockview-theme-coop .dv-sash { background: transparent; }
+
+/* Vue Flow on dark */
+.vue-flow { background: var(--color-bg); }
+.vue-flow__edge-path { stroke: #8a8a8a; stroke-width: 1.5; }
+.vue-flow__handle { width: 10px; height: 10px; border: 2px solid var(--color-bg); }
+.vue-flow__controls { display: none; }

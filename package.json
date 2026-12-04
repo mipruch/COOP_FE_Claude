@@ -1,0 +1,53 @@
+{
+  "name": "coop-prototype",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "main": "dist-electron/main.cjs",
+  "scripts": {
+    "dev": "vite",
+    "build": "vue-tsc --noEmit && vite build",
+    "preview": "vite preview --port 4173",
+    "typecheck": "vue-tsc --noEmit",
+    "test": "bun test tests/unit",
+    "e2e": "playwright test",
+    "build:electron": "bun build electron/main.ts electron/preload.ts --target=node --format=cjs --external electron --outdir dist-electron --entry-naming [name].cjs",
+    "desktop": "bun run build && bun run build:electron && electron .",
+    "desktop:dev": "bun run build:electron && concurrently -k \"vite\" \"wait-on tcp:5173 && cross-env VITE_DEV_SERVER_URL=http://localhost:5173 electron .\"",
+    "e2e:electron": "bun run build && bun run build:electron && xvfb-run -a playwright test -c playwright.electron.config.ts",
+    "demo-media": "bun scripts/make-demo-media.ts"
+  },
+  "dependencies": {
+    "@vue-flow/background": "^1.3.2",
+    "@vue-flow/core": "^1.48.2",
+    "@vueuse/core": "^15.1.0",
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
+    "dockview-vue": "^8.11.1",
+    "lucide-vue-next": "^1.0.0",
+    "mediabunny": "^1.66.5",
+    "pinia": "^4.1.0",
+    "reka-ui": "^2.12.0",
+    "tailwind-merge": "^3.7.3",
+    "three": "^0.187.0",
+    "vue": "^3.5.47"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.2",
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/bun": "^1.4.5",
+    "@types/three": "^0.187.0",
+    "@vitejs/plugin-vue": "^6.1.1",
+    "concurrently": "^10.1.0",
+    "cross-env": "^10.1.0",
+    "electron": "^45.6.1",
+    "tailwindcss": "^4.3.5",
+    "typescript": "~5.9",
+    "vite": "^8.4.1",
+    "vue-tsc": "^3.3.14",
+    "wait-on": "^9.5.1"
+  },
+  "trustedDependencies": [
+    "electron"
+  ]
+}
