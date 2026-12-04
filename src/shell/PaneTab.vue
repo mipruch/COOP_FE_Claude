@@ -7,8 +7,9 @@ import { useRuntime } from '@/core/store/runtime'
 import { byId } from '@/core/resolve'
 const props = defineProps<{ params: IDockviewPanelHeaderProps }>()
 const api = props.params.api
-const active = ref(api.isActive)
-const d = api.onDidActiveChange((e) => (active.value = e.isActive))
+// "active" = the visible tab of its group (Figma underlines it in every group, focused or not)
+const active = ref(api.isVisible)
+const d = api.onDidVisibilityChange((e) => (active.value = e.isVisible))
 onBeforeUnmount(() => d.dispose())
 const pj = useProject()
 const rt = useRuntime()
