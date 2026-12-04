@@ -110,6 +110,20 @@ watchEffect(() => {
   if (s.playing && sc && !drag && (px > sc.scrollLeft + ui.viewW - 24 || px < sc.scrollLeft)) sc.scrollLeft = Math.max(0, px - 80)
 })
 
+// ---------- reveal(): open the clip's / cue's / layer's timeline and scroll it into view ----------
+watch(() => rt.revealTick, async () => {
+  const r = rt.primary
+  if (!r || !['clip', 'cue', 'layer', 'timeline'].includes(r.kind)) return
+  const owner = r.kind === 'timeline' ? byId(pj.doc.timelines, r.id) : pj.doc.timelines.find((t) => (r.kind === 'clip' ? t.clips : r.kind === 'cue' ? t.cues : t.layers).some((x) => x.id === r.id))
+  if (owner && owner.id !== tl.value?.id) rt.openTimeline = [owner.id]
+  await nextTick()
+  const t = r.kind === 'clip' ? byId(owner?.clips ?? [], r.id)?.start : r.kind === 'cue' ? byId(owner?.cues ?? [], r.id)?.time : undefined
+  const sc = scroller.value
+  if (sc && t != null && (xOf(t) < sc.scrollLeft || xOf(t) > sc.scrollLeft + ui.viewW - 40)) sc.scrollLeft = Math.max(0, xOf(t) - 80)
+  const row = r.kind === 'clip' ? layerIndex.value.get(byId(owner?.clips ?? [], r.id)?.layerId ?? '') : r.kind === 'layer' ? layerIndex.value.get(r.id) : undefined
+  if (sc && row != null) sc.scrollTop = Math.max(0, Math.min(sc.scrollTop, row * ROW), (row + 1) * ROW + 32 - sc.clientHeight)
+})
+
 // ---------- pointer helpers ----------
 const pt = (e: { clientX: number; clientY: number }) => {
   const r = tracks.value!.getBoundingClientRect()
@@ -160,8 +174,7 @@ function clipDown(e: PointerEvent, id: Id, edge?: 'in' | 'out') {
   let moved = false, dt = 0, dLayer = 0, snapped = false
   const alt = e.altKey
   const preview = { ...c }
-  const cap = tracks.value!
-  cap.setPointerCapture(e.pointerId)
+  const cap = window
   drag = { kind: edge ? 'trim' : 'move' }
 
   const move = (ev: PointerEvent) => {
@@ -238,8 +251,7 @@ function marqueeDown(e: PointerEvent) {
   const additive = e.shiftKey || e.metaKey || e.ctrlKey
   const base = additive ? rt.selection.filter((s) => s.kind === 'clip') : []
   let moved = false
-  const cap = tracks.value!
-  cap.setPointerCapture(e.pointerId)
+  const cap = window
   const move = (ev: PointerEvent) => {
     const p = pt(ev)
     if (!moved && Math.hypot(p.x - p0.x, p.y - p0.y) < 4) return
