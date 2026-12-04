@@ -6,7 +6,7 @@ import { boot, poll, state, switchWorkspace, toast } from './helpers'
 const items = (page: Page, pl: string) => state(page, (c, id) => c.pj.doc.playlists.find((p) => p.id === id)!.items.map((i) => i.id), pl)
 
 test('playlist: drag to reorder, add from the + menu, remove with Delete, undo', async ({ page }) => {
-  await boot(page)
+  await boot(page, { fast: false }) // real-time queue: a finishing seeded transcode would add its own undo step (known issue)
   await switchWorkspace(page, 'playlist')
   await page.evaluate(() => { window.__coop.rt.openPlaylist = 'pl_lobby' })
   const pane = page.getByTestId('playlist-pane')
@@ -59,7 +59,7 @@ async function geometry(page: Page) {
 const clip = (page: Page, id: string) => state(page, (c, i) => { const x = c.pj.doc.timelines[0].clips.find((k) => k.id === i); return x && { start: +x.start.toFixed(2), len: +((x.out - x.in) / x.speed).toFixed(2), layer: x.layerId } }, id)
 
 test('timeline: add a clip by drag, move it, trim it, split it, delete it', async ({ page }) => {
-  await boot(page)
+  await boot(page, { fast: false }) // see above
   // stop the running show so the playhead stays where we put it
   await page.getByTestId('timeline-play').click()
   await poll(page, (c) => c.rt.play['timeline:tl_main'].playing).toBe(false)
@@ -123,15 +123,17 @@ test('timeline: add a clip by drag, move it, trim it, split it, delete it', asyn
   await expect(toast(page, 'Deleted Logo_Reveal.mov')).toBeVisible()
   await poll(page, (c) => c.pj.doc.timelines[0].clips.length).toBe(before.length + 1)
 
-  // undo walks back: delete → split → trim → move → add
-  for (const n of [before.length + 2, before.length + 1, before.length + 1, before.length + 1, before.length]) {
+  // undo walks back: delete → split → trim → move → add (one labelled step each, nothing in between)
+  const steps: [string, number][] = [['Delete', before.length + 2], ['Split', before.length + 1], ['Trim', before.length + 1], ['Move', before.length + 1], ['Add', before.length]]
+  for (const [label, n] of steps) {
+    await poll(page, (c) => (c.pj as unknown as { undoLabel: string }).undoLabel).toBe(`${label} Logo_Reveal.mov`)
     await page.keyboard.press('Control+z')
     await poll(page, (c) => c.pj.doc.timelines[0].clips.length).toBe(n)
   }
 })
 
 test('timeline: Delete on a clip, Shift+Delete closes the gap', async ({ page }) => {
-  await boot(page)
+  await boot(page, { fast: false }) // see above
   await page.getByTestId('timeline-play').click()
   // ripple delete Intro (0–42 s on layer 1): Scene_02_Forest moves to 0
   await page.getByTestId('clip-c_intro').click()
@@ -140,4 +142,19 @@ test('timeline: Delete on a clip, Shift+Delete closes the gap', async ({ page })
   await poll(page, (c) => c.pj.doc.timelines[0].clips.find((k) => k.id === 'c_forest')!.start).toBe(0)
   await page.keyboard.press('Control+z')
   await poll(page, (c) => [c.pj.doc.timelines[0].clips.some((k) => k.id === 'c_intro'), c.pj.doc.timelines[0].clips.find((k) => k.id === 'c_forest')!.start]).toEqual([true, 42])
+})
+
+test('Ctrl+Z undoes the user\'s last edit, not a conversion that finished in the background', async ({ page }) => {
+  // KNOWN ISSUE (core/store + media): finishJob() records "New version of …" with pj.commit, so a background
+  // transcode lands on the user's undo stack; Ctrl+Z then reverts it (and snapshot undo of earlier user steps
+  // silently drops it as well). Expected to fail until system commits stay out of the user history.
+  test.fail()
+  await boot(page)
+  await page.getByTestId('timeline-loop').click() // user edit
+  await poll(page, (c) => c.pj.doc.timelines[0].loop).toBe(true)
+  await page.evaluate(() => { window.__coop.rt.timeScale = 400 }) // seeded queue finishes; Ambient_Hall gets v2
+  await poll(page, (c) => c.pj.doc.assets.find((a) => a.id === 'a_ambient')!.currentVersion, 20_000).toBe(2)
+  await page.getByTestId('timeline-pane').click({ position: { x: 600, y: 10 } })
+  await page.keyboard.press('Control+z')
+  await poll(page, (c) => [c.pj.doc.timelines[0].loop, c.pj.doc.assets.find((a) => a.id === 'a_ambient')!.currentVersion]).toEqual([false, 2])
 })
