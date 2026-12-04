@@ -61,13 +61,13 @@ export function register() {
       },
     },
     {
-      id: 'media.sendToRegion', title: 'Send to region', group: 'Media', icon: MonitorPlay, contexts: ['asset', 'playlist'], menuSection: 2,
+      id: 'media.sendToRegion', title: 'Send to region', group: 'Media', icon: MonitorPlay, contexts: ['asset', 'playlist', 'timeline'], menuSection: 2,
       pick: { kind: 'region', placeholder: 'Choose a region or group' },
-      when: (c) => !!c.target && ['asset', 'playlist'].includes(c.target.kind),
+      when: (c) => !!c.target && ['asset', 'playlist', 'timeline'].includes(c.target.kind),
       run: (c) => {
         const to = c.args?.picked as EntityRef | undefined
         if (!c.target || !to || (to.kind !== 'region' && to.kind !== 'group')) return
-        const src = { kind: c.target.kind as 'asset' | 'playlist', id: c.target.id }
+        const src = { kind: c.target.kind as 'asset' | 'playlist' | 'timeline', id: c.target.id }
         let replaced: string[] = []
         const where = findEntity(pj.doc, to)?.name
         pj.commit(`Send ${sourceName(pj.doc, src)} to ${where}`, (d) => { replaced = setFeed(d, to as { kind: 'region' | 'group'; id: Id }, src).replaced })

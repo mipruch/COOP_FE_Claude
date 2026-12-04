@@ -282,7 +282,7 @@ export function register() {
       } },
     { id: 'timeline.open', title: 'Open in Timeline', group: 'Navigation', icon: Film, contexts: ['timeline'], menuSection: 1, hidden: true,
       run: (c) => { if (c.target) openTimelineById(c.target.id) } },
-    { id: 'timelines.openPlaylist', title: 'Open in Playlist', group: 'Navigation', icon: ListVideo, contexts: ['playlist'], menuSection: 1, hidden: true,
+    { id: 'timelines.openPlaylist', title: 'Open in Playlist', group: 'Navigation', icon: ListVideo, menuSection: 1, hidden: true, // ponytail: menu entry comes from playlist.open
       run: (c) => { if (c.target) openPlaylistById(c.target.id) } },
     { id: 'timeline.setShow', title: 'Set as show timeline', hint: 'The LIVE pill reports this timeline', group: 'Actions', icon: Radio, contexts: ['timeline'], menuSection: 2,
       when: (c) => !!tlFor(c) && tlFor(c)!.id !== rt.showTimelineId,
