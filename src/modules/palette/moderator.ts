@@ -29,7 +29,9 @@ export function overheat(id: Id) {
 }
 
 export function failDistribution(assetId: Id, pcId: Id) {
-  if (getCommand('debug.failDistribution')) return void runCommand('debug.failDistribution', pcRef(pcId), { picked: pcRef(pcId), assetId })
+  // debug.failDistribution picks the asset (target / args.picked) and takes the PC as args.pcId
+  const asset = { kind: 'asset' as const, id: assetId }
+  if (getCommand('debug.failDistribution')) return void runCommand('debug.failDistribution', asset, { picked: asset, pcId })
   const rt = useRuntime()
   ;(rt.distribution[assetId] ??= {})[pcId] = { state: 'missing', progress: 0, pendingWhenOnline: false }
 }
