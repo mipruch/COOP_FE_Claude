@@ -49,7 +49,8 @@ function setAll(v: boolean) { for (const f of folders.value) collapsed.set(f.id,
 const match = (name: string) => name.toLowerCase().includes(q.value.trim().toLowerCase())
 const assets = computed(() => pj.doc.assets.filter((a) => (type.value === 'all' || type.value === a.kind) && match(a.name)))
 const playlists = computed(() => (type.value === 'all' || type.value === 'playlist' ? pj.doc.playlists.filter((p) => match(p.name)) : []))
-const jobs = computed(() => rt.transcode.filter((j) => !j.assetId && j.pending && (j.state === 'running' || j.state === 'queued') && match(j.pending.name)))
+const jobs = computed(() => rt.transcode.filter((j) => !j.assetId && j.pending && (j.state === 'running' || j.state === 'queued')
+  && (type.value === 'all' || type.value === j.pending.kind) && match(j.pending.name)))
 const folderIds = computed(() => new Set(folders.value.map((f) => f.id)))
 const groups = computed(() => folders.value.map((f) => ({
   folder: f,
