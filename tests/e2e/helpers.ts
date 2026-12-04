@@ -98,7 +98,29 @@ export async function dropFiles(page: Page, target: Locator, files: Upload[]) {
   await target.dispatchEvent('drop', { dataTransfer: dt })
 }
 
-export const toast = (page: Page, text: string | RegExp) => page.getByTestId('toast').filter({ hasText: text })
+/**
+ * screen point of a region / group / display in the WebGL Canvas (via the canvas dev helper), once
+ * the view has stopped moving. Swiftshader renders slowly, so this waits on state, not on time.
+ */
+export async function canvasPoint(page: Page, ref: { kind: string; id: string }) {
+  await page.waitForFunction(() => !!(window as unknown as { __canvas?: unknown }).__canvas)
+  const read = () => page.evaluate((r) => (window as unknown as { __canvas: { project(r: unknown): { x: number; y: number } | null } }).__canvas.project(r), ref)
+  let prev = ''
+  await expect.poll(async () => { const p = JSON.stringify(await read()); const same = p === prev && p !== 'null'; prev = p; return same }, { intervals: [150] }).toBe(true)
+  return (await read())!
+}
+/** what the Canvas has under a screen point */
+export const canvasPick = (page: Page, p: { x: number; y: number }) =>
+  page.evaluate(({ x, y }) => (window as unknown as { __canvas: { pick(x: number, y: number): unknown } }).__canvas.pick(x, y), p)
+
+/** HTML5-drag a row (asset, playlist…) onto a point of the Canvas */
+export async function dragToCanvas(page: Page, from: Locator, p: { x: number; y: number }) {
+  const pane = page.getByTestId('canvas-pane')
+  const b = (await pane.boundingBox())!
+  await from.dragTo(pane, { targetPosition: { x: p.x - b.x, y: p.y - b.y } })
+}
+
+export const toast =(page: Page, text: string | RegExp) => page.getByTestId('toast').filter({ hasText: text })
 
 /** open the command palette with the keyboard and run the best match for `query` */
 export async function palette(page: Page, query: string, pick?: string | RegExp) {

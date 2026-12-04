@@ -1,7 +1,7 @@
 // UC6 · Seskupení regionů / mapování výstupů: create regions, group them into a spanning group,
 // connect PC outputs to them in the Mapping graph (handle → handle) and crop in Region Selection.
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { boot, poll, state, switchWorkspace } from './helpers'
+import { boot, canvasPick, canvasPoint, poll, state, switchWorkspace } from './helpers'
 
 /** bounding box once it stops moving (fit / auto-layout animate the viewport) */
 async function settledBox(l: Locator) {
@@ -114,9 +114,114 @@ test('the Mapping toolbar creates a region and an empty group; ungroup restores 
   // ungroup Stěna from the Regions & Feeds context menu: three free regions, Main Show layers lose the target
   await switchWorkspace(page, 'setup')
   await page.getByTestId('group-row-g_stena').click({ button: 'right' })
-  await page.getByTestId('context-menu').getByRole('menuitem', { name: 'Ungroup' }).click()
+  // .first(): the menu currently lists Ungroup twice (mapping + canvas commands) – see the known-issue test below
+  await page.getByTestId('context-menu').getByRole('menuitem', { name: 'Ungroup' }).first().click()
   await poll(page, (c) => c.pj.doc.groups.some((g) => g.id === 'g_stena')).toBe(false)
   await poll(page, (c) => ['r_left', 'r_center', 'r_right'].map((r) => c.pj.doc.regions.find((x) => x.id === r)!.groupId)).toEqual([null, null, null])
   await page.keyboard.press('Control+z')
   await poll(page, (c) => c.pj.doc.groups.find((g) => g.id === 'g_stena')?.regionIds).toEqual(['r_left', 'r_center', 'r_right'])
+})
+
+test('a group\'s context menu offers Ungroup once and a region\'s offers one Group command', async ({ page }) => {
+  // KNOWN ISSUE (mapping × canvas): `region.ungroup` and `canvas.ungroup` both target groups with the same
+  // title and shortcut (⌘⇧G); `region.group` / `canvas.group` both claim ⌘G. Expected to fail until merged.
+  test.fail()
+  await boot(page)
+  await switchWorkspace(page, 'setup')
+  await page.getByTestId('group-row-g_stena').click({ button: 'right' })
+  await expect(page.getByTestId('context-menu').getByRole('menuitem', { name: /^Ungroup/ })).toHaveCount(1)
+  await page.keyboard.press('Escape')
+  await page.getByTestId('region-row-r_1').click()
+  await page.getByTestId('region-row-r_tv').click({ modifiers: ['Shift'] })
+  await page.getByTestId('region-row-r_tv').click({ button: 'right' })
+  await expect(page.getByTestId('context-menu').getByRole('menuitem', { name: /^Group 2 regions/ })).toHaveCount(1)
+})
+
+
+/** on-screen horizontal extent [left, right] of a region in the Canvas, found by hit-testing along its centre line */
+async function extent(page: Page, id: string) {
+  const c = await canvasPoint(page, { kind: 'region', id })
+  const pane = (await page.getByTestId('canvas-pane').boundingBox())!
+  // one round-trip: scan in the page
+  return page.evaluate(({ id, y, x0, x1 }) => {
+    const cv = (window as unknown as { __canvas: { pick(x: number, y: number): { id: string } | null } }).__canvas
+    const hits: number[] = []
+    for (let x = x0; x < x1; x += 2) if (cv.pick(x, y)?.id === id) hits.push(x)
+    return hits.length ? [hits[0], hits[hits.length - 1]] : null
+  }, { id, y: c.y, x0: pane.x + 2, x1: pane.x + pane.width - 2 })
+}
+const center = (page: Page, id: string) => canvasPoint(page, { kind: 'region', id })
+const empty = async (page: Page) => { const b = (await page.getByTestId('canvas-pane').boundingBox())!; return { x: b.x + 10, y: b.y + 200 } }
+
+test('Canvas: add two regions, pick them in the view, Group; nothing moves; click selects group, double-click drills in', async ({ page }) => {
+  await boot(page)
+  await page.getByTestId('canvas-mode-regions').click() // Regions mode: clicks select surfaces, not their clips
+  await page.getByTestId('canvas-add-region').click()
+  const a = await state(page, (c) => c.pj.doc.regions.at(-1)!.id)
+  await poll(page, (c) => c.rt.primary).toEqual({ kind: 'region', id: a })
+  await page.getByTestId('canvas-add-region').click()
+  const b = await state(page, (c) => c.pj.doc.regions.at(-1)!.id)
+  expect(b).not.toBe(a)
+  await expect(page.getByTestId(`canvas-label-${a}`)).toContainText(/Region \d/)
+  await expect(page.getByTestId(`canvas-label-${b}`)).toContainText(/Region \d/)
+  await page.getByTestId('canvas-fit').click() // new regions are placed right of everything: frame all
+
+  // click A, Shift-click B in the WebGL view (hit-tested by the engine)
+  const pa = await center(page, a), pb = await center(page, b)
+  expect(await canvasPick(page, pa)).toEqual({ kind: 'region', id: a })
+  expect(pb.x).toBeGreaterThan(pa.x) // placed to the right of everything
+  await page.mouse.click(pa.x, pa.y)
+  await page.keyboard.down('Shift')
+  await page.mouse.click(pb.x, pb.y)
+  await page.keyboard.up('Shift')
+  await poll(page, (c) => c.rt.selection.map((s) => s.id).sort()).toEqual([a, b].sort())
+  await expect(page.getByTestId('canvas-group')).toBeEnabled()
+
+  const before = [await extent(page, a), await extent(page, b)]
+  await page.getByTestId('canvas-group').click()
+  await expect(page.getByTestId('toast').filter({ hasText: 'Grouped 2 regions' })).toBeVisible()
+  const gid = await state(page, (c) => c.pj.doc.groups.at(-1)!.id)
+  await poll(page, (c, g) => c.pj.doc.groups.find((x) => x.id === g)!.regionIds, 10_000, gid).toEqual([a, b])
+  await poll(page, (c) => c.rt.primary).toEqual({ kind: 'group', id: gid })
+  await expect(page.getByTestId(`canvas-label-${gid}`)).toContainText('Region Group')
+  await expect(page.getByTestId('canvas-ungroup')).toBeVisible() // the toolbar offers Ungroup for a selected group
+  // grouping does not move or resize anything on screen
+  const after = [await extent(page, a), await extent(page, b)]
+  for (const i of [0, 1]) for (const k of [0, 1]) expect(Math.abs(after[i]![k] - before[i]![k])).toBeLessThanOrEqual(3)
+
+  // first click on a member selects the whole group (Figma-like); double-click drills into the region
+  const e = await empty(page)
+  await page.mouse.click(e.x, e.y)
+  await poll(page, (c) => c.rt.primary).toBeNull()
+  const qa = await center(page, a)
+  await page.mouse.click(qa.x, qa.y)
+  await poll(page, (c) => c.rt.primary).toEqual({ kind: 'group', id: gid })
+  await page.mouse.dblclick(qa.x, qa.y)
+  await poll(page, (c) => c.rt.primary).toEqual({ kind: 'region', id: a })
+
+  // Ungroup from the canvas toolbar, then one undo step back
+  await page.mouse.click(e.x, e.y)
+  await page.mouse.click(qa.x, qa.y)
+  await poll(page, (c) => c.rt.primary).toEqual({ kind: 'group', id: gid })
+  await page.getByTestId('canvas-ungroup').click()
+  await poll(page, (c, g) => c.pj.doc.groups.some((x) => x.id === g), 10_000, gid).toBe(false)
+  await page.keyboard.press('Control+z')
+  await poll(page, (c, g) => c.pj.doc.groups.some((x) => x.id === g), 10_000, gid).toBe(true)
+})
+
+test('Canvas: grouping a rotated region keeps its footprint in the front view', async ({ page }) => {
+  // KNOWN ISSUE (canvas): the Front 2D board ignores a top-level region's rotation, but once the region is a
+  // group member its world pose (seed Region 1: 90° about Y) is applied, so it collapses to a sliver.
+  test.fail()
+  await boot(page)
+  await page.getByTestId('canvas-mode-regions').click()
+  await page.getByTestId('canvas-add-region').click()
+  const a = await state(page, (c) => c.pj.doc.regions.at(-1)!.id)
+  const before = await extent(page, 'r_1')
+  await page.evaluate((id) => { window.__coop.rt.selection = [{ kind: 'region', id: 'r_1' }, { kind: 'region', id }] as never }, a)
+  await page.getByTestId('canvas-group').click()
+  await poll(page, (c) => c.pj.doc.regions.find((r) => r.id === 'r_1')!.groupId).not.toBeNull()
+  const after = await extent(page, 'r_1')
+  expect(after).not.toBeNull()
+  expect(Math.abs((after![1] - after![0]) - (before![1] - before![0]))).toBeLessThanOrEqual(3)
 })

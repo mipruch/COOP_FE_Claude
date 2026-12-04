@@ -1,7 +1,7 @@
 // UC3 · Přiřazení obsahu k výstupu: a playlist's target region, a timeline layer's target, "Send to
 // region" (context menu + palette), and the pre-flight warnings (UF3) before something goes live.
 import { expect, test } from '@playwright/test'
-import { boot, choose, contextMenu, poll, state, toast } from './helpers'
+import { boot, canvasPoint, choose, contextMenu, dragToCanvas, poll, state, toast } from './helpers'
 
 test('playlist → target region: plays LIVE there, undo restores', async ({ page }) => {
   await boot(page)
@@ -100,5 +100,43 @@ test('"Send to region" from the context menu and from the palette', async ({ pag
   await poll(page, (c) => c.pj.doc.groups[0].feed).toEqual({ kind: 'asset', id: 'a_logo' })
 })
 
-// Canvas module is not merged yet (CanvasPane is a placeholder) – re-enable with the canvas spec.
-test.skip('drop an asset onto a region in the Canvas (needs the canvas module)', async () => {})
+test('Canvas: drop an asset on a region → "Play directly" or "Add to timeline layer"', async ({ page }) => {
+  await boot(page)
+  const pop = page.getByTestId('canvas-drop-popover')
+
+  // Play directly on Region 1 (replaces the Main Show layers routed there)
+  await dragToCanvas(page, page.getByTestId('asset-row-a_finale'), await canvasPoint(page, { kind: 'region', id: 'r_1' }))
+  await expect(pop).toContainText('Assign Finale_Loop.mov')
+  await pop.getByTestId('canvas-drop-feed').click()
+  await expect(toast(page, 'Finale_Loop.mov now plays on Region 1')).toBeVisible()
+  await poll(page, (c) => c.pj.doc.regions.find((r) => r.id === 'r_1')!.feed).toEqual({ kind: 'asset', id: 'a_finale' })
+  await poll(page, (c) => c.signal().regions.r_1.feeds.map((f) => f.via)).toEqual(['feed'])
+
+  // a group member: the popover offers group vs. member; default is the group. Add to the layer that targets it
+  const clips = await state(page, (c) => c.pj.doc.timelines[0].clips.length)
+  const at = await state(page, (c) => c.rt.play['timeline:tl_main'].time)
+  await dragToCanvas(page, page.getByTestId('asset-row-a_logo'), await canvasPoint(page, { kind: 'region', id: 'r_center' }))
+  await expect(pop).toContainText('Stěna (group)')
+  await expect(pop.getByTestId('canvas-drop-layer')).toContainText('Add to timeline layer targeting this group')
+  await pop.getByTestId('canvas-drop-layer').click()
+  await expect(toast(page, /Logo_Reveal\.mov added to Main Show at/)).toBeVisible()
+  await poll(page, (c) => c.pj.doc.timelines[0].clips.length).toBe(clips + 1)
+  const added = await state(page, (c) => { const k = c.pj.doc.timelines[0].clips.at(-1)!; return { layer: k.layerId, src: k.source.id, start: k.start } })
+  expect(added.src).toBe('a_logo')
+  expect(['l1', 'l2']).toContain(added.layer) // reuses a layer already routed to Stěna
+  expect(added.start).toBeGreaterThanOrEqual(Math.floor(at))
+  await poll(page, (c) => c.rt.primary?.kind).toBe('clip')
+
+  // a region nobody routes a layer to: "Add to timeline layer" creates one targeting it
+  await dragToCanvas(page, page.getByTestId('asset-row-a_led'), await canvasPoint(page, { kind: 'region', id: 'r_tv' }))
+  await pop.getByTestId('canvas-drop-layer').click()
+  await expect(toast(page, /LED_Pattern_A\.mp4 added to Main Show/)).toContainText('New layer “TV” targets TV.')
+  await poll(page, (c) => [c.pj.doc.timelines[0].layers[0].name, c.pj.doc.timelines[0].layers[0].target]).toEqual(['TV', { kind: 'region', id: 'r_tv' }]) // new layer on top
+  await poll(page, (c) => c.pj.doc.regions.find((r) => r.id === 'r_tv')!.feed).toBeNull() // the direct Lobby Loop feed was replaced
+
+  // dropping on empty canvas assigns nothing
+  const pane = (await page.getByTestId('canvas-pane').boundingBox())!
+  await dragToCanvas(page, page.getByTestId('asset-row-a_logo'), { x: pane.x + 40, y: pane.y + pane.height - 60 })
+  await expect(toast(page, 'Drop onto a region to assign content')).toBeVisible()
+  await expect(pop).toHaveCount(0)
+})

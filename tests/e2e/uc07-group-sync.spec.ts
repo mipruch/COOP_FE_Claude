@@ -1,7 +1,7 @@
 // UC7 · Synchronní přehrávání na skupině: one source routed to the group "Stěna" makes all member
 // regions LIVE with the same content (resolveSignal), shown in Regions & Feeds and in Mapping.
 import { expect, test, type Page } from '@playwright/test'
-import { boot, choose, poll, switchWorkspace } from './helpers'
+import { boot, canvasPick, canvasPoint, choose, poll, switchWorkspace } from './helpers'
 
 const MEMBERS = ['r_left', 'r_center', 'r_right']
 /** per member region: LIVE? and what feeds it ("<via>:<source id>") */
@@ -70,4 +70,33 @@ test('one member PC going offline drops only its region; the others stay LIVE', 
   await switchWorkspace(page, 'setup')
   await expect(page.getByTestId('regions-pane').getByTestId('region-row-r_right').getByText('LIVE')).toHaveCount(0)
   await expect(page.getByTestId('regions-pane').getByTestId('group-row-g_stena').getByText('LIVE')).toHaveCount(1) // the group is still partly live
+})
+
+test('Canvas: the group spans its members – one label LIVE for Stěna, every member LIVE, partial loss is flagged', async ({ page }) => {
+  await boot(page)
+  await canvasPoint(page, { kind: 'group', id: 'g_stena' })
+  const label = (id: string) => page.getByTestId(`canvas-label-${id}`)
+  await expect(label('g_stena')).toContainText('Stěna')
+  await expect(label('g_stena').getByTestId('canvas-live-pill')).toBeVisible()
+
+  // the group is one surface across the three members, left → right, edge to edge
+  const pts = []
+  for (const id of MEMBERS) pts.push(await canvasPoint(page, { kind: 'region', id }))
+  const g = await canvasPoint(page, { kind: 'group', id: 'g_stena' })
+  expect(pts[0].x).toBeLessThan(pts[1].x)
+  expect(pts[1].x).toBeLessThan(pts[2].x)
+  expect(Math.abs(pts[1].x - g.x)).toBeLessThan(2) // the centre member sits in the group's middle
+  expect(Math.abs((pts[1].x - pts[0].x) - (pts[2].x - pts[1].x))).toBeLessThan(2) // equal widths, no gaps
+  for (const p of pts) expect(await canvasPick(page, p)).toMatchObject({ kind: 'region' })
+
+  // in Regions mode the member labels are shown, each LIVE with the same timeline content
+  await page.getByTestId('canvas-mode-regions').click()
+  for (const id of MEMBERS) await expect(label(id).getByTestId('canvas-live-pill')).toBeVisible()
+  await members(page).toEqual(MEMBERS.map(() => 'LIVE|layer:tl_main'))
+
+  // one member's PC goes offline → the group label reports the partial loss
+  await page.evaluate(() => window.__coop.run('debug.pcOffline', { kind: 'pc', id: 'pc_hd2' }))
+  await expect(label('g_stena')).toContainText('1 of 3 not live')
+  await expect(label('r_right').getByTestId('canvas-live-pill')).toHaveCount(0)
+  await expect(label('r_left').getByTestId('canvas-live-pill')).toBeVisible()
 })
