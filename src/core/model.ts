@@ -87,11 +87,16 @@ export interface Layer {
   locked: boolean
 }
 
+/** what happens when the playhead reaches a cue (absent = plain marker) */
+export type CueAction = 'none' | 'jump' | 'stop' | 'pause'
 export interface Cue {
   id: Id
   name: string
   time: number
   color?: string
+  action?: CueAction
+  /** target time for `action: 'jump'` */
+  jumpTo?: number
 }
 
 export interface Timeline {
