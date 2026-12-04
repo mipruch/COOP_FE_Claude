@@ -192,6 +192,7 @@ export class CanvasEngine {
     const r = this.host.getBoundingClientRect()
     this.W = Math.max(1, r.width); this.H = Math.max(1, r.height)
     this.renderer.setSize(this.W, this.H, false)
+    if (this.autoFit && this.view === '2d' && !this.anim) { const b = this.bounds(null); if (!b.isEmpty()) this.v2 = this.fit2D(b) }
     this.persp.aspect = this.W / this.H
     this.persp.updateProjectionMatrix()
     this.updateOrtho()
@@ -617,20 +618,20 @@ export class CanvasEngine {
     return { x: ((p.x + 1) / 2) * this.W, y: ((1 - p.y) / 2) * this.H }
   }
   /** world point of an object: its top-left corner ('tl') or centre ('c') */
-  anchor(ref: EntityRef, where: 'tl' | 'c'): THREE.Vector3 | null {
+  anchor(ref: EntityRef, where: 'tl' | 'tr' | 'c'): THREE.Vector3 | null {
     if (ref.kind === 'region') {
       const rn = this.regions.get(ref.id)
-      return rn ? rn.surf.localToWorld(where === 'tl' ? new THREE.Vector3(-0.5, 0.5, 0) : new THREE.Vector3()) : null
+      return rn ? rn.surf.localToWorld(where === 'c' ? new THREE.Vector3() : new THREE.Vector3(where === 'tl' ? -0.5 : 0.5, 0.5, 0)) : null
     }
     if (ref.kind === 'group') {
       const gn = this.groups.get(ref.id)
       if (!gn) return null
-      return gn.node.localToWorld(where === 'tl' ? new THREE.Vector3(gn.box.min.x, gn.box.max.y, gn.box.max.z) : gn.box.getCenter(new THREE.Vector3()))
+      return gn.node.localToWorld(where !== 'c' ? new THREE.Vector3(where === 'tl' ? gn.box.min.x : gn.box.max.x, gn.box.max.y, gn.box.max.z) : gn.box.getCenter(new THREE.Vector3()))
     }
     if (ref.kind === 'display') {
       const dn = this.displays.get(ref.id)
       if (!dn || !dn.node.visible) return null
-      return dn.node.localToWorld(new THREE.Vector3(0, where === 'tl' ? 0.2 : 0, 0))
+      return dn.node.localToWorld(new THREE.Vector3(0, where === 'c' ? 0 : 0.2, 0))
     }
     if (ref.kind === 'clip') {
       const rid = [...this.regions].find(([, n]) => n.clips.includes(ref.id))?.[0]
@@ -688,6 +689,7 @@ export class CanvasEngine {
   /** frame the given objects (null = everything) */
   frameRefs(refs: EntityRef[] | null) {
     if (this.anim) return
+    this.autoFit = !refs
     if (refs && refs.some((r) => r.kind === 'display') && this.view === '2d') { ui.view = '3d'; this.setView('3d', refs); return }
     const b = this.bounds(refs)
     if (b.isEmpty()) return
@@ -702,7 +704,10 @@ export class CanvasEngine {
   }
 
   /** first framing after mount */
+  /** the 2D board keeps fitting everything on resize until the user pans/zooms/frames */
+  private autoFit = true
   fitAllNow() {
+    this.autoFit = true
     this.syncScene(toRaw(this.getDoc()))
     const b = this.bounds(null)
     if (!b.isEmpty()) { this.v2 = this.fit2D(b); this.updateOrtho() }
@@ -743,6 +748,7 @@ export class CanvasEngine {
 
   pan(dx: number, dy: number) {
     if (this.view !== '2d' || this.anim) return
+    this.autoFit = false
     const k = this.v2.h / this.H
     this.v2 = { ...this.v2, cx: this.v2.cx - dx * k, cy: this.v2.cy + dy * k }
     this.updateOrtho()
@@ -751,6 +757,7 @@ export class CanvasEngine {
   /** wheel zoom around a pane-relative point */
   zoomBy(x: number, y: number, factor: number) {
     if (this.view !== '2d' || this.anim) return
+    this.autoFit = false
     const { cx, cy, h } = this.v2
     const wx = cx + (x / this.W - 0.5) * (h * this.W) / this.H, wy = cy - (y / this.H - 0.5) * h
     const f = Math.min(Math.max(factor, 0.2 / h), 400 / h)

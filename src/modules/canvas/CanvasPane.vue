@@ -97,6 +97,10 @@ function place() {
     const w = engine.anchor(l.ref, 'tl')
     const p = w && engine.toScreen(w)
     el.style.visibility = p ? '' : 'hidden'
+    // labels never run past their region's right edge (small zoom / narrow members): the name truncates first
+    const r = p && l.ref.kind !== 'display' ? engine.anchor(l.ref, 'tr') : null
+    const q = r && engine.toScreen(r)
+    el.style.maxWidth = p && q ? `${Math.max(0, Math.hypot(q.x - p.x, q.y - p.y) - (l.member ? 8 : 0))}px` : ''
     if (p) el.style.transform = l.member ? `translate(${p.x + 4}px, ${p.y + 4}px)` : `translate(${p.x}px, ${p.y - 3}px) translateY(-100%)`
     el.style.opacity = memberLabelsShown(l) ? '1' : '0'
   }
@@ -321,11 +325,11 @@ const tools = [{ id: 'translate', icon: Move, key: 'w', label: 'Move' }, { id: '
     <!-- labels & identify overlays, placed by the engine each frame -->
     <div class="pointer-events-none absolute inset-0 overflow-hidden">
       <div v-for="l in labels" :key="l.key" :ref="setEl(l.key)" :data-testid="`canvas-label-${l.id}`"
-        :class="['absolute left-0 top-0 flex items-center gap-1 whitespace-nowrap text-sm leading-none transition-opacity', l.member && 'rounded-xs bg-bg/70 px-1 py-0.5']"
+        :class="['absolute left-0 top-0 flex items-center gap-1 overflow-hidden whitespace-nowrap text-sm leading-none transition-opacity', l.member && 'rounded-xs bg-bg/70 px-1 py-0.5']"
         style="transform: translate(-9999px, 0)">
-        <span class="text-fg">{{ l.name }}</span><span v-if="l.kind" class="text-fg-muted">{{ l.kind }}</span>
-        <Pill v-if="l.live" tone="danger" dot data-testid="canvas-live-pill">LIVE</Pill>
-        <Pill v-else-if="l.warn" tone="warning" :title="l.warn">{{ l.warn }}</Pill>
+        <span class="min-w-0 truncate text-fg">{{ l.name }}</span><span v-if="l.kind" class="min-w-0 truncate text-fg-muted">{{ l.kind }}</span>
+        <Pill v-if="l.live" tone="danger" dot class="shrink-0" data-testid="canvas-live-pill">LIVE</Pill>
+        <Pill v-else-if="l.warn" tone="warning" class="shrink-0" :title="l.warn">{{ l.warn }}</Pill>
       </div>
       <div v-for="it in identify" :key="it.key" :ref="setEl(it.key)" data-testid="canvas-identify"
         class="absolute left-0 top-0 flex size-20 items-center justify-center rounded-md border-2 border-warning bg-bg/70 font-strong text-warning" style="font-size: 48px">{{ it.n }}</div>
