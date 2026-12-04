@@ -63,13 +63,12 @@ const looseJobs = computed(() => jobs.value.filter((j) => !j.pending!.folderId |
 const order = computed(() => [...groups.value.flatMap((g) => (isOpen(g.folder.id) ? g.assets : [])), ...loose.value].map((a) => a.id))
 
 const counts = computed(() => {
-  const n = (k: string) => pj.doc.assets.filter((a) => a.kind === k).length
   return [
-    { value: 'all' as T, label: 'All', count: pj.doc.assets.length },
-    { value: 'video' as T, label: 'Video', count: n('video') },
-    { value: 'audio' as T, label: 'Audio', count: n('audio') },
-    { value: 'image' as T, label: 'Image', count: n('image') },
-    { value: 'playlist' as T, label: 'Playlists', count: pj.doc.playlists.length },
+    { value: 'all' as T, label: 'All' },
+    { value: 'video' as T, label: 'Video' },
+    { value: 'audio' as T, label: 'Audio' },
+    { value: 'image' as T, label: 'Image' },
+    { value: 'playlist' as T, label: 'Playlists' },
   ]
 })
 
@@ -165,7 +164,7 @@ const thumbUrl = (a: Asset) => assetUrl(a)
 </script>
 
 <template>
-  <Pane data-testid="assets-pane" class="relative" @dragover="onOver($event, '')" @dragleave="onLeave" @drop="onDrop($event, '')">
+  <Pane padded data-testid="assets-pane" class="relative" @dragover="onOver($event, '')" @dragleave="onLeave" @drop="onDrop($event, '')">
     <template #toolbar>
       <SearchField v-model="q" placeholder="Search assets…" data-testid="asset-search" />
       <Button data-testid="asset-upload" title="Upload video, audio or image files (⌘U)" @click="runCommand('media.upload', rt.primary)"><Upload :size="12" />Upload</Button>

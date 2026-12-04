@@ -54,14 +54,15 @@ function toggleLoop() { runCommand('playlist.loop') }
 const fed = computed(() => (pid.value ? regionsFedBy(pj.doc, src.value) : []))
 const refOf = (id: Id): { kind: 'region' | 'group'; id: Id } => ({ kind: byId(pj.doc.groups, id) ? 'group' : 'region', id })
 const targetOpts = computed(() => [
-  { value: '', label: 'Not playing anywhere' },
+  { value: 'none', label: 'Not playing anywhere' },
   ...pj.doc.regions.map((r) => ({ value: `region:${r.id}`, label: r.name, group: 'Regions' })),
   ...pj.doc.groups.map((g) => ({ value: `group:${g.id}`, label: `${g.name} (${g.regionIds.length} regions)`, group: 'Region groups' })),
 ])
-const target = computed(() => (fed.value[0] ? `${refOf(fed.value[0]).kind}:${fed.value[0]}` : ''))
+const target = computed(() => (fed.value[0] ? `${refOf(fed.value[0]).kind}:${fed.value[0]}` : 'none'))
 const targetEnt = computed(() => { const r = fed.value[0] && refOf(fed.value[0]); return r ? (r.kind === 'group' ? byId(pj.doc.groups, r.id) : byId(pj.doc.regions, r.id)) : undefined })
-function setTarget(v: string) {
-  if (!p.value || v === target.value) return
+function setTarget(sel: string) {
+  if (!p.value || sel === target.value) return
+  const v = sel === 'none' ? '' : sel
   const [kind, id] = v.split(':') as ['region' | 'group', Id]
   const name = v ? (kind === 'group' ? byId(pj.doc.groups, id) : byId(pj.doc.regions, id))?.name : ''
   let replaced: string[] = []
@@ -189,7 +190,7 @@ const addable = computed(() => [
 </script>
 
 <template>
-  <Pane v-if="p" data-testid="playlist-pane" @dragover="onOver($event)" @dragleave="onLeave" @drop="onDrop">
+  <Pane v-if="p" padded data-testid="playlist-pane" @dragover="onOver($event)" @dragleave="onLeave" @drop="onDrop">
     <div class="pt-1"><TypeTag kind="playlist" /></div>
     <div class="mt-1.5 flex text-lg font-strong"><InlineName :entity="{ kind: 'playlist', id: p.id }" :name="p.name" /></div>
     <div class="mt-1 text-sm text-fg-muted">{{ p.items.length }} item{{ p.items.length === 1 ? '' : 's' }} · {{ fmtTime(timing.total) }}</div>

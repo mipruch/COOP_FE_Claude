@@ -53,7 +53,7 @@ async function onWatchDrop() {
 </script>
 
 <template>
-  <Pane data-testid="transcode-pane">
+  <Pane padded data-testid="transcode-pane">
     <SectionTitle title="Output preset" />
     <div class="flex items-center gap-2 py-1">
       <span class="w-14 shrink-0 text-sm text-fg-muted">Preset</span>

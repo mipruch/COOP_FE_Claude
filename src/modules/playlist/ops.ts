@@ -9,7 +9,7 @@ export function insertSources(doc: ProjectDoc, playlistId: Id, sources: (SourceR
   const added: Id[] = []
   const skipped: SourceRef[] = []
   if (!p) return { added, skipped }
-  const items = sources.map((s) => ('source' in s ? { ...structuredClone(s) } : { source: { ...s } })).filter((it) => {
+  const items = sources.map((s) => ('source' in s ? JSON.parse(JSON.stringify(s)) as Omit<PlaylistItem, 'id'> : { source: { kind: s.kind, id: s.id } })).filter((it) => {
     if (!wouldCycle(doc, playlistId, it.source)) return true
     skipped.push(it.source)
     return false
@@ -25,7 +25,7 @@ export function moveItems(p: Playlist, ids: Id[], index: number) {
   const before = p.items.slice(0, index).filter((i) => !ids.includes(i.id)).length
   const rest = p.items.filter((i) => !ids.includes(i.id))
   rest.splice(before, 0, ...moving)
-  p.items = rest
+  p.items.splice(0, p.items.length, ...rest) // in place: a fresh array of reactive proxies would break structuredClone in commit
 }
 
 /** start time of every item (+ total) */

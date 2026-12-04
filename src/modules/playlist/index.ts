@@ -82,7 +82,7 @@ export function register() {
       run: () => {
         const p = open()!
         const ids = selItems().map((s) => s.id)
-        clipboard.items = p.items.filter((i) => ids.includes(i.id)).map(({ id: _id, ...rest }) => structuredClone(rest))
+        clipboard.items = p.items.filter((i) => ids.includes(i.id)).map(({ id: _id, ...rest }) => JSON.parse(JSON.stringify(rest)))
         clipboard.sources = []
         rt.toast({ kind: 'info', title: `Copied ${ids.length} item${ids.length > 1 ? 's' : ''}`, timeout: 1500 })
       },

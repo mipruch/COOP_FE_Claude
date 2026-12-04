@@ -57,9 +57,10 @@ export function stepJobs(jobs: TranscodeJob[], dt: number): TranscodeJob[] {
 /** aggregate badge state for one asset (Asset Browser, Details) */
 export function syncSummary(m: Record<Id, DistributionEntry> | undefined) {
   const es = Object.values(m ?? {})
-  const moving = es.filter((e) => e.state === 'distributing' || e.state === 'queued')
+  const moving = es.filter((e) => e.state === 'distributing')
   const missing = es.filter((e) => e.state === 'missing').length
   if (moving.length) return { state: 'distributing' as const, progress: moving.reduce((s, e) => s + e.progress, 0) / moving.length, missing }
+  if (es.some((e) => e.state === 'queued')) return { state: 'queued' as const, progress: 0, missing }
   if (missing) return { state: 'missing' as const, progress: 0, missing }
   return es.length ? { state: 'synced' as const, progress: 1, missing: 0 } : null
 }

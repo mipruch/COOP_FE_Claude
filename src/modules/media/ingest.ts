@@ -278,6 +278,6 @@ export async function setVersion(assetId: Id, n: number) {
   const mode = await askRipple(assetId, oldDur, v.duration)
   if (!mode) return
   pj.commit(`${a.name}: use v${n}`, (d) => switchVersion(d, assetId, n, mode, oldDur))
-  distribute(assetId)
+  // ponytail: older versions are assumed to still be on the PCs, so a revert copies nothing
   useRuntime().toast({ kind: 'success', title: `${a.name} now uses v${n}`, body: previewHint(), action: { label: 'Undo', run: () => pj.undo() } })
 }
