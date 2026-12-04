@@ -141,8 +141,16 @@ let drag: null | { kind: string } = null
 const clipEl = (id: Id) => tracks.value?.querySelector<HTMLElement>(`[data-clip="${id}"]`)
 
 // ---------- clip move / trim ----------
+/** the pointerdown handlers preventDefault() (no text selection while dragging), which also stops the browser
+ *  from moving focus: a search field typed in before would keep it and swallow S / Delete / Space */
+function releaseTextFocus() {
+  const a = document.activeElement as HTMLElement | null
+  if (a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.isContentEditable)) a.blur()
+}
+
 function onTracksDown(e: PointerEvent) {
   if (e.button !== 0 || !tl.value) return
+  releaseTextFocus()
   const t = e.target as HTMLElement
   const el = t.closest<HTMLElement>('[data-clip]')
   if (el) clipDown(e, el.dataset.clip!, t.closest<HTMLElement>('[data-edge]')?.dataset.edge as 'in' | 'out' | undefined)
@@ -274,6 +282,7 @@ function marqueeDown(e: PointerEvent) {
 // ---------- ruler scrub & cue drag ----------
 function onRulerDown(e: PointerEvent) {
   if (e.button !== 0 || !tl.value) return
+  releaseTextFocus()
   const T = tl.value
   const cueEl = (e.target as HTMLElement).closest<HTMLElement>('[data-cue]')
   if (cueEl) return cueDown(e, cueEl)
