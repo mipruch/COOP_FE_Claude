@@ -4,7 +4,7 @@ import { computed } from 'vue'
 import { Handle, Position } from '@vue-flow/core'
 import { Spline } from 'lucide-vue-next'
 import type { EntityRef, Id } from '@/core/model'
-import { byId, groupSize, groupSlice, resolveSignal } from '@/core/resolve'
+import { byId, groupSize, resolveSignal } from '@/core/resolve'
 import { useProject } from '@/core/store/project'
 import { useRuntime } from '@/core/store/runtime'
 import EntityMenu from '@/ui/EntityMenu.vue'
@@ -12,6 +12,7 @@ import InlineName from '@/ui/InlineName.vue'
 import TypeTag from '@/ui/TypeTag.vue'
 import Pill from '@/ui/Pill.vue'
 import LiveThumb from './LiveThumb.vue'
+import { groupLayers } from './graph'
 import { now } from '@/modules/devices/simulator'
 
 const p = defineProps<{ kind: 'pc' | 'region' | 'group'; id: Id; dim?: boolean; dropKey?: string | null }>()
@@ -32,7 +33,7 @@ const region = computed(() => (p.kind === 'region' ? byId(pj.doc.regions, p.id) 
 const group = computed(() => (p.kind === 'group' ? byId(pj.doc.groups, p.id) : undefined))
 const members = computed(() => (group.value?.regionIds ?? []).map((id) => byId(pj.doc.regions, id)).filter((r) => !!r))
 const gsize = computed(() => groupSize(pj.doc, p.id))
-const groupLayers = computed(() => members.value.map((r) => { const s = groupSlice(pj.doc, r.id); return { regionId: r.id, rect: { x: s?.u0 ?? 0, y: 0, w: (s?.u1 ?? 1) - (s?.u0 ?? 0), h: 1 } } }))
+const gLayers = computed(() => groupLayers(pj.doc, p.id))
 const live = (rid: Id) => !!signal.value.regions[rid]?.live
 const warn = (rid: Id) => signal.value.regions[rid]?.warnings.join('\n')
 
@@ -97,7 +98,7 @@ const ring = (key: string, sel: boolean) => [p.dropKey === key && 'outline-2 out
         </div>
       </div>
       <div class="border-t border-muted p-2.5 pb-1">
-        <LiveThumb v-if="members.length" :layers="groupLayers" :w="206" :h="Math.max(24, Math.min(76, Math.round(206 * gsize.height / Math.max(1, gsize.width))))" />
+        <LiveThumb v-if="members.length" :layers="gLayers" :w="206" :h="Math.max(24, Math.min(76, Math.round(206 * gsize.height / Math.max(1, gsize.width))))" />
         <div v-else class="rounded-sm border border-dashed border-muted px-2 py-3 text-center text-sm text-fg-muted">Drag regions here, or select regions and press Group</div>
       </div>
       <div class="flex flex-col gap-1 px-2.5 pb-2.5 pt-1">

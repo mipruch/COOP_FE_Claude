@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { seedProject } from '../../src/core/seed'
-import { autoLayout, buildEdges, buildNodes, canConnect, dragCrop, mismatchOf, signalPath, targetNode } from '../../src/modules/mapping/graph'
+import { autoLayout, buildEdges, buildNodes, canConnect, dragCrop, feedText, mismatchOf, signalPath, targetNode } from '../../src/modules/mapping/graph'
 
 const online = () => 'online' as const
 
@@ -17,6 +17,16 @@ describe('crop editing', () => {
     const r = dragCrop(full, 'se', -0.4, 0, true)
     expect(r.w / r.h).toBeCloseTo(1)
     expect(r.w).toBeCloseTo(0.6)
+  })
+})
+
+describe('feed text', () => {
+  test('group members read "via", layers read "Timeline · Layer", direct feeds their name', () => {
+    const doc = seedProject()
+    expect(feedText(doc, { kind: 'region', id: 'r_left' })).toBe('via Stěna')
+    expect(feedText(doc, { kind: 'group', id: 'g_stena' })).toBe('Main Show · Main Projection, Overlay')
+    expect(feedText(doc, { kind: 'region', id: 'r_tv' })).toBe('Lobby Loop')
+    expect(feedText(doc, { kind: 'region', id: 'r_1' })).toBe('Main Show · Region 1, Region 1 Underlay')
   })
 })
 

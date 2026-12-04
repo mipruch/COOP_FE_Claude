@@ -1,7 +1,8 @@
 // Pure mapping-graph helpers: the store (ProjectDoc) is authoritative, Vue Flow nodes/edges are derived here.
 import type { Edge, Node } from '@vue-flow/core'
 import type { EntityRef, Id, PCStatus, ProjectDoc, Rect } from '@/core/model'
-import { byId } from '@/core/resolve'
+import { byId, groupSlice, regionFeeds } from '@/core/resolve'
+import { sourceName } from '@/core/entities'
 
 export type GraphKind = 'pc' | 'region' | 'group'
 export type Pos = { x: number; y: number }
@@ -107,6 +108,30 @@ export function signalPath(doc: ProjectDoc, ref: EntityRef | null): { nodes: Set
   const edges = new Set<string>()
   for (const m of doc.mappings.filter(pred)) { edges.add(m.id); nodes.add(`pc:${m.pcId}`); nodes.add(targetNode(doc, m.regionId)) }
   return { nodes, edges }
+}
+
+/** LiveThumb layers drawing a whole group: each member in its horizontal slice */
+export const groupLayers = (doc: ProjectDoc, gid: Id) => (byId(doc.groups, gid)?.regionIds ?? []).map((rid) => {
+  const s = groupSlice(doc, rid)
+  return { regionId: rid, rect: { x: s?.u0 ?? 0, y: 0, w: (s?.u1 ?? 1) - (s?.u0 ?? 0), h: 1 } }
+})
+
+// ---------- feed description (Regions & Feeds) ----------
+const layerText = (doc: ProjectDoc, tlId: Id, layerIds: Id[]) => {
+  const tl = byId(doc.timelines, tlId)
+  return `${tl?.name ?? 'Timeline'} · ${layerIds.map((l) => byId(tl?.layers ?? [], l)?.name).join(', ')}`
+}
+/** what feeds a region or group: "via Stěna", "Main Show · Overlay", "Lobby Loop" or "" */
+export function feedText(doc: ProjectDoc, ref: { kind: 'region' | 'group'; id: Id }): string {
+  if (ref.kind === 'group') {
+    const g = byId(doc.groups, ref.id)
+    if (g?.feed) return sourceName(doc, g.feed)
+    const byTl = new Map<Id, Id[]>()
+    for (const tl of doc.timelines) for (const l of tl.layers) if (l.target?.kind === 'group' && l.target.id === ref.id) byTl.set(tl.id, [...(byTl.get(tl.id) ?? []), l.id])
+    return [...byTl].map(([t, ls]) => layerText(doc, t, ls)).join(', ')
+  }
+  const via = (gid?: Id) => `via ${byId(doc.groups, gid)?.name ?? 'group'}`
+  return [...new Set((regionFeeds(doc)[ref.id] ?? []).map((f) => (f.groupId ? via(f.groupId) : f.via === 'feed' ? sourceName(doc, f.source) : layerText(doc, f.timelineId, f.layerIds))))].join(', ')
 }
 
 // ---------- crop rectangle editing (Region Selection) ----------
