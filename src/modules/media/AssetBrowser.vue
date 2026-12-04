@@ -206,7 +206,7 @@ const thumbUrl = (a: Asset) => assetUrl(a)
           <ListRow v-for="j in g.jobs" :key="j.id" dim :data-testid="`asset-job-${j.id}`" title="Being converted – it appears here when done" @click="ensurePanel('transcode')">
             <Thumb :url="versionUrl(j.pending!.version)" :kind="j.pending!.kind" />
             <div class="min-w-0 flex-1"><div class="truncate text-md font-strong">{{ j.pending!.name }}</div><div class="truncate text-sm text-fg-muted mt-0.5">{{ j.from }} → {{ j.to }}</div></div>
-            <SyncBadge state="transcoding" :label="j.state === 'running' ? `Converting ${Math.round(j.progress * 100)} %` : 'Waiting to convert'" />
+            <SyncBadge state="transcoding" :label="j.state === 'running' ? `Converting ${Math.round(j.progress * 100)} %` : 'Queued'" />
           </ListRow>
           <div v-if="!g.assets.length && !g.jobs.length" class="px-2 py-1.5 text-sm text-fg-muted">Empty – drag assets or files here</div>
         </div>
@@ -248,7 +248,7 @@ const thumbUrl = (a: Asset) => assetUrl(a)
       <ListRow v-for="j in looseJobs" :key="j.id" dim :data-testid="`asset-job-${j.id}`" @click="ensurePanel('transcode')">
         <Thumb :url="versionUrl(j.pending!.version)" :kind="j.pending!.kind" />
         <div class="min-w-0 flex-1"><div class="truncate text-md font-strong">{{ j.pending!.name }}</div><div class="truncate text-sm text-fg-muted mt-0.5">{{ j.from }} → {{ j.to }}</div></div>
-        <SyncBadge state="transcoding" :label="j.state === 'running' ? `Converting ${Math.round(j.progress * 100)} %` : 'Waiting to convert'" />
+        <SyncBadge state="transcoding" :label="j.state === 'running' ? `Converting ${Math.round(j.progress * 100)} %` : 'Queued'" />
       </ListRow>
     </div>
 

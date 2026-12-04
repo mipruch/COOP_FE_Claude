@@ -127,12 +127,13 @@ function enqueue(name: string, meta: Meta, version: Omit<AssetVersion, 'n'>, fol
 
 // ponytail: nothing is really transcoded. If the browser still can't play the original, the
 // finished version plays a bundled demo proxy picked by name (ceiling: picture ≠ the file).
-const PROXIES = ['intro', 'forest', 'particles', 'finale', 'logo', 'led', 'ocean']
-function proxyFor(name: string, kind: AssetKind) {
-  if (kind === 'audio') return './demo/ambient.webm'
+const PROXIES: [string, number][] = [['intro', 42], ['forest', 88], ['particles', 45], ['finale', 87], ['logo', 20], ['led', 30], ['ocean', 64]]
+function proxyFor(name: string, kind: AssetKind): [string, number] {
+  if (kind === 'audio') return ['./demo/ambient.webm', 90]
   let h = 0
   for (const c of name) h = (h * 31 + c.charCodeAt(0)) >>> 0
-  return `./demo/${PROXIES[h % PROXIES.length]}.webm`
+  const [f, d] = PROXIES[h % PROXIES.length]
+  return [`./demo/${f}.webm`, d]
 }
 
 export async function finishJob(j: TranscodeJob) {
@@ -146,7 +147,10 @@ export async function finishJob(j: TranscodeJob) {
     version.codec = j.to.split(' · ')[0]
     version.container = 'MOV'
     delete version.blobId
-    version.demoUrl = proxyFor(p.name, p.kind)
+    const [url, d] = proxyFor(p.name, p.kind)
+    version.demoUrl = url
+    if (!version.duration) version.duration = d // couldn't even read the original's length
+    if (!version.width && p.kind === 'video') Object.assign(version, { width: 1920, height: 1080, fps: version.fps || 25 })
   }
   const prev = p.replacesAssetId ? byId(pj.doc.assets, p.replacesAssetId) : undefined
   if (prev) {
