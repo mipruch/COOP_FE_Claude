@@ -81,8 +81,10 @@ onMounted(() => {
 })
 onBeforeUnmount(() => ro?.disconnect())
 // keep the time under the cursor / playhead stable when zooming
+let fitted = !!ui.pps
 watch(pps, async (n, o) => {
   const s = scroller.value
+  if (!fitted) return void (fitted = true) // the first fit isn't a user zoom
   if (!s || !o || !tl.value) return
   const t = playhead(tl.value.id).time
   const before = PAD + t * o - s.scrollLeft

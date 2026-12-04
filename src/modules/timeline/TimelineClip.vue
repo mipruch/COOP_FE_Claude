@@ -42,7 +42,7 @@ const title = computed(() => (p.look === 'missing' ? `${p.clip.name} — source 
         selected ? 'outline-[1.5px] outline-white outline-offset-0 z-[2]' : 'hover:border-white/30',
         locked ? 'cursor-not-allowed' : 'cursor-grab active:cursor-grabbing', hidden && 'opacity-40']"
       :style="{ left: PAD + clip.start * pps + 'px', top: top + 8 + 'px', width: width + 'px', background: bg }">
-      <div v-if="thumb" class="pointer-events-none absolute inset-0 opacity-25 bg-repeat-x" :style="{ backgroundImage: `url(${thumb})`, backgroundSize: 'auto 100%' }" />
+      <div v-if="thumb" class="pointer-events-none absolute inset-0 opacity-[0.18] bg-repeat-x" :style="{ backgroundImage: `url(${thumb})`, backgroundSize: 'auto 100%' }" />
       <svg v-if="wave" class="pointer-events-none absolute inset-x-0 top-1 bottom-1 h-[calc(100%-8px)] w-full text-node-region/60" :viewBox="`0 0 ${Math.max(8, Math.min(240, Math.round(width / 3)))} 1`" preserveAspectRatio="none">
         <path :d="wave" stroke="currentColor" stroke-width="0.6" fill="none" vector-effect="non-scaling-stroke" />
       </svg>
