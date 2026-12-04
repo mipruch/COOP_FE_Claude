@@ -1,0 +1,167 @@
+// Pure mapping-graph helpers: the store (ProjectDoc) is authoritative, Vue Flow nodes/edges are derived here.
+import type { Edge, Node } from '@vue-flow/core'
+import type { EntityRef, Id, PCStatus, ProjectDoc, Rect } from '@/core/model'
+import { byId, groupSlice, regionFeeds } from '@/core/resolve'
+import { sourceName } from '@/core/entities'
+
+export type GraphKind = 'pc' | 'region' | 'group'
+export type Pos = { x: number; y: number }
+export const PC_X = 40
+export const TARGET_X = 430
+
+/** PCs shown in the graph: placed explicitly (seed / dropped from the PCs pane) or mapped */
+export const graphPCs = (doc: ProjectDoc) => doc.pcs.filter((pc) => doc.graph.positions[`pc:${pc.id}`] || doc.mappings.some((m) => m.pcId === pc.id))
+/** node that shows a region: its group when grouped, else the region itself */
+export function targetNode(doc: ProjectDoc, regionId: Id): string {
+  const r = byId(doc.regions, regionId)
+  return r?.groupId && byId(doc.groups, r.groupId) ? `group:${r.groupId}` : `region:${regionId}`
+}
+export function refOfNode(nodeId: string): EntityRef {
+  const i = nodeId.indexOf(':')
+  return { kind: nodeId.slice(0, i) as GraphKind, id: nodeId.slice(i + 1) }
+}
+
+// rough node heights (must match the node components closely enough for stacking)
+const pcH = (outputs: number) => 62 + outputs * 104
+const groupH = (members: number) => 140 + members * 38
+const REGION_H = 160
+
+/** column layout: PCs left, regions/groups right ordered by the average height of the PCs feeding them */
+export function autoLayout(doc: ProjectDoc): Record<string, Pos> {
+  const pos: Record<string, Pos> = {}
+  const portY: Record<Id, number> = {}
+  let y = 20
+  for (const pc of graphPCs(doc)) {
+    pos[`pc:${pc.id}`] = { x: PC_X, y }
+    pc.outputs.forEach((o, i) => (portY[o.id] = y + 62 + i * 104))
+    y += pcH(pc.outputs.length) + 30
+  }
+  const targets = [
+    ...doc.groups.map((g) => ({ id: `group:${g.id}`, regions: g.regionIds, h: groupH(g.regionIds.length) })),
+    ...doc.regions.filter((r) => !r.groupId || !byId(doc.groups, r.groupId)).map((r) => ({ id: `region:${r.id}`, regions: [r.id], h: REGION_H })),
+  ]
+  const bary = (regions: Id[]) => {
+    const ys = doc.mappings.filter((m) => regions.includes(m.regionId)).map((m) => portY[m.outputId]).filter((v) => v != null)
+    return ys.length ? ys.reduce((a, b) => a + b, 0) / ys.length : Infinity
+  }
+  y = 20
+  for (const t of targets.map((t) => ({ ...t, b: bary(t.regions) })).sort((a, b) => a.b - b.b)) {
+    pos[t.id] = { x: TARGET_X, y }
+    y += t.h + 40
+  }
+  return pos
+}
+
+export function buildNodes(doc: ProjectDoc): Node[] {
+  const auto = autoLayout(doc)
+  const at = (id: string) => doc.graph.positions[id] ?? auto[id] ?? { x: 0, y: 0 }
+  const node = (kind: GraphKind, id: Id): Node => ({ id: `${kind}:${id}`, type: kind, position: { ...at(`${kind}:${id}`) }, data: { id }, domAttributes: { 'data-testid': `node-${id}` } as never })
+  return [
+    ...graphPCs(doc).map((pc) => node('pc', pc.id)),
+    ...doc.groups.map((g) => node('group', g.id)),
+    ...doc.regions.filter((r) => !r.groupId || !byId(doc.groups, r.groupId)).map((r) => node('region', r.id)),
+  ]
+}
+
+export interface EdgeData { pcId: Id; regionId: Id; offline: boolean; mismatch?: string }
+/** resolution check of one mapping: the cropped output size must equal the region size */
+export function mismatchOf(doc: ProjectDoc, m: ProjectDoc['mappings'][number]): string | undefined {
+  const o = byId(doc.pcs, m.pcId)?.outputs.find((x) => x.id === m.outputId)
+  const r = byId(doc.regions, m.regionId)
+  if (!o || !r) return
+  const w = Math.round(o.width * m.crop.w), h = Math.round(o.height * m.crop.h)
+  return w !== r.width || h !== r.height ? `Resolution mismatch: output area is ${w}×${h}, region is ${r.width}×${r.height} – content will be scaled` : undefined
+}
+
+export function buildEdges(doc: ProjectDoc, status: (pcId: Id) => PCStatus): Edge<EdgeData>[] {
+  return doc.mappings.filter((m) => byId(doc.regions, m.regionId) && byId(doc.pcs, m.pcId)).map((m) => {
+    const s = status(m.pcId)
+    return {
+      id: m.id, type: 'mapping', source: `pc:${m.pcId}`, sourceHandle: m.outputId, target: targetNode(doc, m.regionId), targetHandle: m.regionId,
+      updatable: true, data: { pcId: m.pcId, regionId: m.regionId, offline: s === 'offline' || s === 'booting', mismatch: mismatchOf(doc, m) },
+      domAttributes: { 'data-testid': `edge-${m.id}` } as never,
+    }
+  })
+}
+
+export interface Conn { source: string; sourceHandle?: string | null; target: string; targetHandle?: string | null }
+/** only output → region, no duplicate output→region pair (`ignore` = mapping being re-wired) */
+export function canConnect(doc: ProjectDoc, c: Conn, ignore?: Id): boolean {
+  if (!c.source.startsWith('pc:') || !c.sourceHandle || !c.targetHandle) return false
+  const pc = byId(doc.pcs, c.source.slice(3))
+  if (!pc?.outputs.some((o) => o.id === c.sourceHandle)) return false
+  if (!byId(doc.regions, c.targetHandle) || targetNode(doc, c.targetHandle) !== c.target) return false
+  return !doc.mappings.some((m) => m.id !== ignore && m.outputId === c.sourceHandle && m.regionId === c.targetHandle)
+}
+
+/** nodes + edges on the signal path of a selected object (PC → regions → group), or null */
+export function signalPath(doc: ProjectDoc, ref: EntityRef | null): { nodes: Set<string>; edges: Set<string> } | null {
+  if (!ref) return null
+  let pred: ((m: ProjectDoc['mappings'][number]) => boolean) | null = null
+  const nodes = new Set<string>()
+  if (ref.kind === 'pc') { pred = (m) => m.pcId === ref.id; nodes.add(`pc:${ref.id}`) }
+  else if (ref.kind === 'output') { pred = (m) => m.outputId === ref.id; const pc = doc.pcs.find((p) => p.outputs.some((o) => o.id === ref.id)); if (pc) nodes.add(`pc:${pc.id}`) }
+  else if (ref.kind === 'region') { pred = (m) => m.regionId === ref.id; nodes.add(targetNode(doc, ref.id)) }
+  else if (ref.kind === 'group') { const g = byId(doc.groups, ref.id); pred = (m) => !!g?.regionIds.includes(m.regionId); nodes.add(`group:${ref.id}`) }
+  else if (ref.kind === 'mapping') pred = (m) => m.id === ref.id
+  if (!pred) return null
+  const edges = new Set<string>()
+  for (const m of doc.mappings.filter(pred)) { edges.add(m.id); nodes.add(`pc:${m.pcId}`); nodes.add(targetNode(doc, m.regionId)) }
+  return { nodes, edges }
+}
+
+/** LiveThumb layers drawing a whole group: each member in its horizontal slice */
+export const groupLayers = (doc: ProjectDoc, gid: Id) => (byId(doc.groups, gid)?.regionIds ?? []).map((rid) => {
+  const s = groupSlice(doc, rid)
+  return { regionId: rid, rect: { x: s?.u0 ?? 0, y: 0, w: (s?.u1 ?? 1) - (s?.u0 ?? 0), h: 1 } }
+})
+
+// ---------- feed description (Regions & Feeds) ----------
+const layerText = (doc: ProjectDoc, tlId: Id, layerIds: Id[]) => {
+  const tl = byId(doc.timelines, tlId)
+  return `${tl?.name ?? 'Timeline'} · ${layerIds.map((l) => byId(tl?.layers ?? [], l)?.name).join(', ')}`
+}
+/** what feeds a region or group: "via Stěna", "Main Show · Overlay", "Lobby Loop" or "" */
+export function feedText(doc: ProjectDoc, ref: { kind: 'region' | 'group'; id: Id }): string {
+  if (ref.kind === 'group') {
+    const g = byId(doc.groups, ref.id)
+    if (g?.feed) return sourceName(doc, g.feed)
+    const byTl = new Map<Id, Id[]>()
+    for (const tl of doc.timelines) for (const l of tl.layers) if (l.target?.kind === 'group' && l.target.id === ref.id) byTl.set(tl.id, [...(byTl.get(tl.id) ?? []), l.id])
+    return [...byTl].map(([t, ls]) => layerText(doc, t, ls)).join(', ')
+  }
+  const via = (gid?: Id) => `via ${byId(doc.groups, gid)?.name ?? 'group'}`
+  return [...new Set((regionFeeds(doc)[ref.id] ?? []).map((f) => (f.groupId ? via(f.groupId) : f.via === 'feed' ? sourceName(doc, f.source) : layerText(doc, f.timelineId, f.layerIds))))].join(', ')
+}
+
+// ---------- crop rectangle editing (Region Selection) ----------
+export type CropHandle = 'move' | 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw'
+const SNAPS = [0, 1 / 3, 1 / 2, 2 / 3, 1]
+const MIN = 0.02
+const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))
+export const snap = (v: number, tol = 0.015) => SNAPS.find((s) => Math.abs(v - s) < tol) ?? v
+
+/** new crop after dragging `h` by (dx, dy) (normalised). Edges snap to 0, ⅓, ½, ⅔, 1; `keepAspect` keeps w:h. */
+export function dragCrop(r0: Rect, h: CropHandle, dx: number, dy: number, keepAspect = false, tol = 0.015): Rect {
+  if (h === 'move') {
+    let x = clamp(r0.x + dx, 0, 1 - r0.w), y = clamp(r0.y + dy, 0, 1 - r0.h)
+    x = snap(x, tol) !== x ? snap(x, tol) : snap(x + r0.w, tol) - r0.w
+    y = snap(y, tol) !== y ? snap(y, tol) : snap(y + r0.h, tol) - r0.h
+    return { x, y, w: r0.w, h: r0.h }
+  }
+  let x0 = r0.x, y0 = r0.y, x1 = r0.x + r0.w, y1 = r0.y + r0.h
+  if (h.includes('w')) x0 = snap(clamp(x0 + dx, 0, x1 - MIN), tol)
+  if (h.includes('e')) x1 = snap(clamp(x1 + dx, x0 + MIN, 1), tol)
+  if (h.includes('n')) y0 = snap(clamp(y0 + dy, 0, y1 - MIN), tol)
+  if (h.includes('s')) y1 = snap(clamp(y1 + dy, y0 + MIN, 1), tol)
+  if (keepAspect && r0.h > 0) {
+    const ratio = r0.w / r0.h
+    if (h === 'n' || h === 's') { const w = Math.min((y1 - y0) * ratio, 1 - x0); x1 = x0 + w; if (h === 'n') y0 = y1 - w / ratio; else y1 = y0 + w / ratio }
+    else {
+      const hh = Math.min((x1 - x0) / ratio, h.includes('n') ? y1 : 1 - y0)
+      if (h.includes('n')) y0 = y1 - hh; else y1 = y0 + hh
+      if (h.includes('w')) x0 = x1 - hh * ratio; else x1 = x0 + hh * ratio
+    }
+  }
+  return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }
+}
