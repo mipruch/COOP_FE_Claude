@@ -34,8 +34,9 @@ void main() {
   vec4 c = texture2D(tex, m);
   float a = c.a * opacity;
   gl_FragColor = blendMode > 1.5 ? vec4(mix(vec3(1.0), c.rgb, a), 1.0) : blendMode > 0.5 ? vec4(c.rgb * a, 1.0) : vec4(c.rgb, a);
-  #include <colorspace_fragment>
 }`
+// ponytail: media textures stay in their stored (sRGB) encoding and are written out untouched – no decode/encode
+// round trip, so pixels match the source exactly; blending happens in sRGB space like a video mixer would.
 
 function contentMaterial(tex: THREE.Texture | null = null) {
   return new THREE.ShaderMaterial({
@@ -61,9 +62,7 @@ function canvasTexture(w: number, h: number, draw: (g: CanvasRenderingContext2D)
   const c = document.createElement('canvas')
   c.width = w; c.height = h
   draw(c.getContext('2d')!)
-  const t = new THREE.CanvasTexture(c)
-  t.colorSpace = THREE.SRGBColorSpace
-  return t
+  return new THREE.CanvasTexture(c)
 }
 
 interface RNode { node: THREE.Group; surf: THREE.Group; body: THREE.Mesh; outline: THREE.LineLoop; leaves: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>[]; ph: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>; text: THREE.Mesh; w: number; h: number; clips: Id[]; seen: boolean }
@@ -118,8 +117,8 @@ export class CanvasEngine {
     g.font = '500 44px -apple-system, "SF Pro Text", Inter, system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'
     g.fillStyle = `#${this.c.fgMuted.getHexString()}`; g.fillText(text, 256, 48)
   })
-  private noContent = new THREE.MeshBasicMaterial({ map: this.label('No content'), transparent: true, depthWrite: false })
-  private missing = new THREE.MeshBasicMaterial({ map: this.label('Missing source'), transparent: true, depthWrite: false })
+  private noContent = new THREE.MeshBasicMaterial({ map: Object.assign(this.label('No content'), { colorSpace: THREE.SRGBColorSpace }), transparent: true, depthWrite: false })
+  private missing = new THREE.MeshBasicMaterial({ map: Object.assign(this.label('Missing source'), { colorSpace: THREE.SRGBColorSpace }), transparent: true, depthWrite: false })
   // Media-mode gizmo target: a proxy at the media rect, with a ghost of the whole media (overflow shown dimmed)
   private proxy = new THREE.Object3D()
   private ghost = new THREE.Mesh(this.plane, contentMaterial())
@@ -139,6 +138,7 @@ export class CanvasEngine {
     this.host = host
     this.getDoc = getDoc
     this.renderer = new THREE.WebGLRenderer({ antialias: true })
+    this.software = /swiftshader|llvmpipe|software/i.test(rendererName(this.renderer))
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
     const el = this.renderer.domElement
     el.style.display = 'block'; el.style.width = '100%'; el.style.height = '100%'; el.style.outline = 'none'
@@ -173,9 +173,19 @@ export class CanvasEngine {
 
   // ---------- loop ----------
   requestRender = () => { if (!this.raf) this.raf = requestAnimationFrame(this.tick) }
+  /** smoothed cost of one frame (ms), for the dev helper */
+  frameMs = 0
+  private lastFrame = 0
   private tick = (now: number) => {
     this.raf = 0
-    if (this.frame(now)) this.requestRender()
+    // ponytail: on software GL every presented WebGL frame is read back by the compositor (~15 ms at 1080p),
+    // so the canvas presents at most ~30 fps there – video frames are 25/30 fps anyway; the rest of the UI stays at 60
+    if (this.software && now - this.lastFrame < 30) { this.requestRender(); return }
+    this.lastFrame = now
+    const t = performance.now()
+    const keep = this.frame(now)
+    this.frameMs = this.frameMs * 0.9 + (performance.now() - t) * 0.1
+    if (keep) this.requestRender()
   }
 
   private resize() {
@@ -337,13 +347,37 @@ export class CanvasEngine {
   private texFor(el: Media): THREE.Texture {
     let t = this.textures.get(el)
     if (!t) {
-      t = el instanceof HTMLVideoElement ? new THREE.VideoTexture(el) : new THREE.Texture(el)
-      t.colorSpace = THREE.SRGBColorSpace
+      t = el instanceof HTMLVideoElement ? (this.software ? this.smallVideoTexture(el) : new THREE.VideoTexture(el)) : new THREE.Texture(el)
       t.generateMipmaps = false
       t.minFilter = THREE.LinearFilter
       t.needsUpdate = true
       this.textures.set(el, t)
     }
+    return t
+  }
+
+  /** software GL (SwiftShader: CI, VMs) – full-size video uploads cost ~10 ms each there */
+  private software: boolean
+  /**
+   * ponytail: on software GL a video is copied into a 480 px canvas per new frame and that is uploaded,
+   * which keeps 4+ playing videos at 60 fps. Real GPUs take the full-resolution VideoTexture path.
+   */
+  private smallVideoTexture(v: HTMLVideoElement): THREE.Texture {
+    const c = document.createElement('canvas')
+    const g = c.getContext('2d', { alpha: false })!
+    const t = new THREE.CanvasTexture(c)
+    const draw = () => {
+      if (v.readyState >= 2 && v.videoWidth) {
+        const w = Math.min(480, v.videoWidth), h = Math.round((w * v.videoHeight) / v.videoWidth)
+        if (c.width !== w || c.height !== h) { c.width = w; c.height = h; t.dispose() }
+        g.drawImage(v, 0, 0, w, h)
+        t.needsUpdate = true
+      }
+      id = v.requestVideoFrameCallback(draw)
+    }
+    let id = v.requestVideoFrameCallback(draw)
+    draw()
+    t.addEventListener('dispose', () => v.cancelVideoFrameCallback(id))
     return t
   }
 
@@ -750,4 +784,10 @@ export class CanvasEngine {
     this.renderer.forceContextLoss()
     this.renderer.domElement.remove()
   }
+}
+
+function rendererName(r: THREE.WebGLRenderer): string {
+  const gl = r.getContext()
+  const ext = gl.getExtension('WEBGL_debug_renderer_info')
+  return ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : ''
 }

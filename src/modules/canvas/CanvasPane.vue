@@ -273,6 +273,7 @@ onMounted(() => {
   // ponytail: dev/e2e helper so tests can click objects in the WebGL canvas; one canvas pane at a time
   ;(window as unknown as { __canvas?: unknown }).__canvas = {
     pick: (x: number, y: number) => engine?.pick(x, y)?.ref ?? null,
+    frameMs: () => engine?.frameMs ?? 0,
     project: (ref: EntityRef) => {
       const w = engine?.anchor(ref, 'c'), p = w && engine!.toScreen(w)
       if (!p) return null
