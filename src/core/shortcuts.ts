@@ -20,7 +20,8 @@ export function matches(spec: string, e: KeyboardEvent): boolean {
   const key = parts.pop()!
   const want = new Set(parts)
   const mod = isMac ? e.metaKey : e.ctrlKey
-  if (want.has('mod') !== mod) return false
+  // off mac, "ctrl" and "mod" are the same key (Ctrl), so ctrl+shift+d must count as mod
+  if ((want.has('mod') || (!isMac && want.has('ctrl'))) !== mod) return false
   if (want.has('shift') !== e.shiftKey && key !== '?') return false
   if (want.has('alt') !== e.altKey) return false
   if (isMac && want.has('ctrl') !== e.ctrlKey) return false
