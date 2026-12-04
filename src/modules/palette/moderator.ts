@@ -1,16 +1,11 @@
 // Test-moderator controls (hidden panel, ⌃⇧D). Prefer the Devices module's debug commands;
 // fall back to mutating runtime state directly when they are not registered.
-import { ref } from 'vue'
 import { getCommand, runCommand } from '@/core/commands'
 import type { Id, PCStatus } from '@/core/model'
 import { useRuntime } from '@/core/store/runtime'
 
-/**
- * Speed factor for simulators (distribution, transcode, telemetry).
- * ponytail: exposed for the simulators to read; nothing in the base reads it yet, so the
- * moderator control is a no-op until a simulator multiplies its dt by `simTimeScale.value`.
- */
-export const simTimeScale = ref(1)
+/** Speed factor for simulators: lives in the runtime store so the simulators can read it. */
+export const simTimeScale = { get value() { return useRuntime().timeScale }, set value(v: number) { useRuntime().timeScale = v } }
 
 const pcRef = (id: Id) => ({ kind: 'pc' as const, id })
 

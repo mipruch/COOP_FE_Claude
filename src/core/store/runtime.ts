@@ -59,6 +59,8 @@ export const useRuntime = defineStore('runtime', () => {
   /** name of a panel to flash/scroll after reveal() */
   const revealTick = ref(0)
   const renaming = ref<EntityRef | null>(null)
+  /** speed factor for the simulators (distribution, transcode); set from the moderator panel */
+  const timeScale = ref(1)
 
   // ----- toasts -----
   const toasts = ref<Toast[]>([])
@@ -93,7 +95,7 @@ export const useRuntime = defineStore('runtime', () => {
   return {
     pcs, distribution, transcode, play, showTimelineId, playState,
     selection, primary, select, lastByKind, isSelected, selectedIds,
-    workspace, focusedPanel, openTimeline, openPlaylist, paletteOpen, paletteQuery, moderatorOpen, shortcutsOpen, revealTick, renaming,
+    workspace, focusedPanel, openTimeline, openPlaylist, paletteOpen, paletteQuery, moderatorOpen, shortcutsOpen, revealTick, renaming, timeScale,
     toasts, toast, dismissToast, pcCounts, distributingCount, pcStatus,
   }
 })

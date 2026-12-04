@@ -84,7 +84,7 @@ const sel = 'h-6 min-w-0 flex-1 rounded-sm border border-muted bg-bg px-1 text-s
       <section>
         <div class="mb-1 font-strong text-fg-muted uppercase tracking-[.08em]">Simulator speed</div>
         <Segment :model-value="scale" stretch :options="['0.5', '1', '2', '5', '10'].map((v) => ({ value: v, label: `${v}×` }))" @update:model-value="setScale" />
-        <div class="mt-1 text-fg-muted">Exposed as <code>simTimeScale</code>; simulators that don't read it ignore it.</div>
+        <div class="mt-1 text-fg-muted">Speeds up file copies and transcodes.</div>
       </section>
 
       <Button variant="danger" data-testid="moderator-reset" @click="reset"><RotateCcw :size="12" />Reset app to seed</Button>

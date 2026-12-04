@@ -105,7 +105,7 @@ export function startSimulators(onJobDone: (j: TranscodeJob) => void) {
     return (a && currentVersion(a)?.sizeBytes) || 1
   }
   setInterval(() => {
-    const dt = TICK / 1000
+    const dt = (TICK / 1000) * rt.timeScale
     stepDistribution(rt.distribution, dt, sizeOf, (pc) => rt.pcs[pc]?.status)
     for (const j of stepJobs(rt.transcode, dt)) onJobDone(j)
   }, TICK)
