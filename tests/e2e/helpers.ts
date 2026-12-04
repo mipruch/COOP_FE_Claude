@@ -3,6 +3,7 @@
 import { readFileSync } from 'node:fs'
 import { expect, type Locator, type Page } from '@playwright/test'
 import type { DistributionEntry, PCRuntime, ProjectDoc, TranscodeJob } from '../../src/core/model'
+import type { Signal } from '../../src/core/resolve'
 
 export interface Coop {
   rt: {
@@ -24,6 +25,9 @@ export interface Coop {
     [k: string]: unknown
   }
   pj: { doc: ProjectDoc; liveDoc: ProjectDoc; mode: 'live' | 'preview'; pending: string[]; canUndo: boolean; [k: string]: unknown }
+  /** resolveSignal(liveDoc, pcStatus): what the outputs show right now */
+  signal: () => Signal
+  run: (id: string, target?: { kind: string; id: string } | null, args?: Record<string, unknown>) => unknown
 }
 declare global { interface Window { __coop: Coop } }
 
