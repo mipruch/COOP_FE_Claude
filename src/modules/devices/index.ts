@@ -91,7 +91,7 @@ export function register() {
       id: 'pc.moveToFolder', title: 'Move to folder…', group: 'Devices', icon: FolderInput, contexts: ['pc'], menuSection: 4,
       when: (c) => c.target?.kind === 'pc', run: (c) => pickFolder('pcs', targets(c, ['pc'])),
     },
-    { id: 'pcs.newFolder', title: 'New PC folder', group: 'Devices', icon: FolderPlus, shortcut: 'mod+shift+f', scope: 'pcs', run: (c) => newFolder('pcs', targets(c, ['pc'])) },
+    { id: 'pcs.newFolder', title: 'New PC folder', group: 'Devices', icon: FolderPlus, shortcut: 'mod+shift+f', scope: 'pcs', run: (c) => { newFolder('pcs', targets(c, ['pc'])) } },
     {
       id: 'display.identify', title: 'Identify display', hint: 'Blink the PC that drives it', group: 'Devices', icon: ScanEye, contexts: ['display'], menuSection: 2,
       when: (c) => c.target?.kind === 'display' && !!pcIdOfDisplay(c.target.id), run: (c) => identifyPC(pcIdOfDisplay(c.target!.id)!),
@@ -100,7 +100,7 @@ export function register() {
       id: 'display.moveToFolder', title: 'Move to room…', group: 'Devices', icon: FolderInput, contexts: ['display'], menuSection: 4,
       when: (c) => c.target?.kind === 'display', run: (c) => pickFolder('displays', targets(c, ['display'])),
     },
-    { id: 'displays.newFolder', title: 'New room (display folder)', group: 'Devices', icon: FolderPlus, shortcut: 'mod+shift+f', scope: 'displays', run: (c) => newFolder('displays', targets(c, ['display'])) },
+    { id: 'displays.newFolder', title: 'New room (display folder)', group: 'Devices', icon: FolderPlus, shortcut: 'mod+shift+f', scope: 'displays', run: (c) => { newFolder('displays', targets(c, ['display'])) } },
 
     // ---- fault injection (moderator panel / palette) ----
     { id: 'debug.pcOffline', title: 'Simulate: PC goes offline', group: 'Debug', icon: WifiOff, hidden: true, pick: { kind: 'pc', placeholder: 'Choose a PC' }, when: (c) => !!pcOf(c), run: (c) => setPCStatus(pcOf(c)!, 'offline', 'No heartbeat (network unreachable)') },

@@ -1,6 +1,6 @@
 // Device simulator: 1 s telemetry tick, restart/wake sequences and the fault-injection API
 // used by the moderator panel. No backend: everything mutates the runtime store directly.
-import { reactive } from 'vue'
+import { reactive, ref } from 'vue'
 import type { Id, PCRuntime, PCStatus } from '@/core/model'
 import { useRuntime } from '@/core/store/runtime'
 import { useProject } from '@/core/store/project'
@@ -14,6 +14,8 @@ const SEED_HOT = ['pc_imp']
 export const hot = new Set<Id>(SEED_HOT)
 /** module-local telemetry the core PCRuntime type has no slot for */
 export const extra = reactive<Record<Id, { fps: number; enc: number[] }>>({})
+/** wall clock, refreshed every simulator tick (relative times, identify blink) */
+export const now = ref(Date.now())
 const timers = new Map<Id, ReturnType<typeof setTimeout>[]>()
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))
@@ -40,6 +42,7 @@ export function step(p: PCRuntime, memGiB: number, isHot: boolean, rand: () => n
 }
 
 export function tick() {
+  now.value = Date.now()
   const rt = useRuntime()
   const pj = useProject()
   for (const pc of pj.doc.pcs) {
