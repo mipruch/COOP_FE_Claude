@@ -4,7 +4,7 @@ import { computed, ref } from 'vue'
 import { DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuPortal, DropdownMenuRoot, DropdownMenuTrigger } from 'reka-ui'
 import { GripVertical, Pause, Play, Plus, Repeat, SkipBack, SkipForward, Square, Trash2, TriangleAlert, ListVideo, HardDriveUpload } from 'lucide-vue-next'
 import type { EntityRef, Id, PlaylistItem, Scaling, SourceRef } from '@/core/model'
-import { assetsOf, byId, fmtTime, resolveSignal } from '@/core/resolve'
+import { assetsOf, byId, fmtTime, resolveSignal, wouldCycle } from '@/core/resolve'
 import { regionsFedBy, setFeed, sourceName } from '@/core/entities'
 import { assetUrl } from '@/core/media'
 import { dragging, hasFiles, readDrop, startDrag } from '@/core/dnd'
@@ -174,7 +174,9 @@ function onDrop(e: DragEvent) {
 function insert(sources: (SourceRef | Omit<PlaylistItem, 'id'>)[], at: number) {
   const pl = p.value!
   let r = { added: [] as Id[], skipped: [] as SourceRef[] }
-  pj.commit(`Add to ${pl.name}`, (d) => { r = insertSources(d, pl.id, sources, at) })
+  // nothing insertable → no commit, so a refused drop leaves no empty undo step
+  if (sources.every((s) => wouldCycle(pj.doc, pl.id, 'source' in s ? s.source : s))) r.skipped = sources.map((s) => ('source' in s ? s.source : s))
+  else pj.commit(`Add to ${pl.name}`, (d) => { r = insertSources(d, pl.id, sources, at) })
   if (r.skipped.length) rt.toast({ kind: 'warning', title: 'A playlist can’t contain itself', body: `“${sourceName(pj.doc, r.skipped[0])}” already contains ${pl.name}, so it was not added.` })
   if (r.added.length) { rt.select(null); for (const id of r.added) rt.select({ kind: 'playlistItem', id, parentId: pl.id }, 'add') }
 }

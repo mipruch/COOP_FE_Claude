@@ -2,7 +2,7 @@
 import { ClipboardPaste, Copy, ListVideo, Play, Repeat, SkipBack, SkipForward, Square, Timer } from 'lucide-vue-next'
 import { defineCommands } from '@/core/commands'
 import type { Id } from '@/core/model'
-import { byId } from '@/core/resolve'
+import { byId, wouldCycle } from '@/core/resolve'
 import { useProject } from '@/core/store/project'
 import { useRuntime } from '@/core/store/runtime'
 import { reveal } from '@/shell/dock'
@@ -95,7 +95,10 @@ export function register() {
         const last = selItems().at(-1)
         const at = last ? p.items.findIndex((i) => i.id === last.id) + 1 : p.items.length
         let r = { added: [] as Id[], skipped: [] as unknown[] }
-        pj.commit(`Paste into ${p.name}`, (d) => { r = insertSources(d, p.id, clipboard.items.length ? clipboard.items : clipboard.sources, at) })
+        const src = clipboard.items.length ? clipboard.items : clipboard.sources
+        // nothing insertable → no commit (no empty undo step)
+        if (src.every((s) => wouldCycle(pj.doc, p.id, 'source' in s ? s.source : s))) r.skipped = src
+        else pj.commit(`Paste into ${p.name}`, (d) => { r = insertSources(d, p.id, src, at) })
         rt.select(null)
         for (const id of r.added) rt.select({ kind: 'playlistItem', id, parentId: p.id }, 'add')
         if (r.skipped.length) rt.toast({ kind: 'warning', title: 'A playlist can’t contain itself', body: `${r.skipped.length} item${r.skipped.length > 1 ? 's were' : ' was'} skipped.` })
