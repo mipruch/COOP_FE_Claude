@@ -74,7 +74,11 @@ export const clockTime = (ms: number) => new Date(ms).toLocaleTimeString([], { h
 const isUp = (s: PCStatus) => s === 'online' || s === 'warning'
 
 function clearTimers(id: Id) { for (const t of timers.get(id) ?? []) clearTimeout(t); timers.delete(id) }
-function later(id: Id, ms: number, fn: () => void) { const t = setTimeout(fn, ms); timers.set(id, [...(timers.get(id) ?? []), t]) }
+/** run `fn` after `ms` of simulated time (honours the moderator's simulation speed like distribution / transcode) */
+function later(id: Id, ms: number, fn: () => void) {
+  const t = setTimeout(fn, ms / Math.max(0.01, useRuntime().timeScale))
+  timers.set(id, [...(timers.get(id) ?? []), t])
+}
 
 /** distribution reacts to connectivity: transfers to an offline PC wait, and resume when it is back */
 function syncDistribution(pcId: Id, up: boolean) {
