@@ -129,7 +129,7 @@ function collapseAll() { const c = !allCollapsed.value; for (const f of folders.
     <div class="flex shrink-0 flex-col gap-2 px-2 pt-1 pb-2">
       <div class="flex items-center gap-1.5">
         <SearchField v-model="query" :placeholder="placeholder" :data-testid="`${scope}-search`" />
-        <IconButton bordered :title="`New folder (${scope === 'pcs' ? 'PCs' : 'rooms'})`" :data-testid="`${scope}-new-folder`" @click="newFolder(scope, selected)"><FolderPlus :size="12" /></IconButton>
+        <IconButton bordered :title="selected.length ? `New folder with the ${selected.length} selected` : `New folder (${scope === 'pcs' ? 'PCs' : 'rooms'})`" :data-testid="`${scope}-new-folder`" @click="newFolder(scope, selected)"><FolderPlus :size="12" /></IconButton>
       </div>
       <FilterChips v-model="filter" :options="chips" :testid="`${kind}-filter`" />
     </div>
@@ -173,7 +173,7 @@ function collapseAll() { const c = !allCollapsed.value; for (const f of folders.
       <Button data-testid="bulk-move" @click="pickFolder(scope, selected)"><FolderInput :size="12" />Move to folder…</Button>
     </div>
     <div class="flex shrink-0 items-center gap-1 border-t border-muted px-2 h-8 text-sm text-fg-muted">
-      <IconButton :title="`New folder`" @click="newFolder(scope, selected)"><FolderPlus :size="12" /></IconButton>
+      <IconButton :title="selected.length ? `New folder with the ${selected.length} selected` : `New folder`" @click="newFolder(scope, selected)"><FolderPlus :size="12" /></IconButton>
       <IconButton :title="allCollapsed ? 'Expand all folders' : 'Collapse all folders'" @click="collapseAll"><component :is="allCollapsed ? ChevronsUpDown : ChevronsDownUp" :size="12" /></IconButton>
       <span class="flex-1" />
       <slot name="footer" />

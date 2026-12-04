@@ -167,7 +167,7 @@ const selectedRegions = computed(() => rt.selection.filter((s) => s.kind === 're
 
     <div class="flex shrink-0 items-center gap-1 border-t border-muted px-2 h-8 text-sm text-fg-muted">
       <IconButton title="New region" data-testid="region-new" @click="newRegion()"><SquarePlus :size="12" /></IconButton>
-      <Button variant="ghost" data-testid="region-group" :title="selectedRegions.length ? 'Group the selected regions (⌘G)' : 'Select regions first (Shift-click), then group them'"
+      <Button variant="ghost" data-testid="regions-group-selected" :title="selectedRegions.length ? 'Group the selected regions (⌘G)' : 'Select regions first (Shift-click), then group them'"
         :disabled="!selectedRegions.length" @click="groupRegions(selectedRegions)"><Group :size="12" />Group{{ selectedRegions.length > 1 ? ` ${selectedRegions.length}` : '' }}</Button>
       <span class="flex-1" />
       <span>{{ counts.all }} feeds · {{ counts.live }} live · {{ counts.preview }} preview</span>

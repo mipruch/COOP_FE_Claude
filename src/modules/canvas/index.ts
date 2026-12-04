@@ -25,6 +25,7 @@ export function register() {
         let id: Id = ''
         pj.commit('Add region', (d) => { id = addRegion(d) })
         rt.select({ kind: 'region', id })
+        requestFrame('all') // new regions go right of the board; keep them in view
       },
     },
     {

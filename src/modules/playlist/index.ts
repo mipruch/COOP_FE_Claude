@@ -101,7 +101,7 @@ export function register() {
         else pj.commit(`Paste into ${p.name}`, (d) => { r = insertSources(d, p.id, src, at) })
         rt.select(null)
         for (const id of r.added) rt.select({ kind: 'playlistItem', id, parentId: p.id }, 'add')
-        if (r.skipped.length) rt.toast({ kind: 'warning', title: 'A playlist can’t contain itself', body: `${r.skipped.length} item${r.skipped.length > 1 ? 's were' : ' was'} skipped.` })
+        if (r.skipped.length) rt.toast({ kind: 'warning', title: `${r.skipped.length} item${r.skipped.length > 1 ? 's' : ''} not pasted`, body: `They contain ${p.name} (directly or nested), so they would loop forever.` })
       },
     },
   ])

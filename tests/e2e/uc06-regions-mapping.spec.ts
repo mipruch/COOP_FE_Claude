@@ -39,7 +39,7 @@ test('create two regions, group them, connect one output to both and crop each h
   // GROUP: click + Shift-click, then "Group 2" in the footer
   await page.getByTestId(`region-row-${r1}`).click()
   await page.getByTestId(`region-row-${r2}`).click({ modifiers: ['Shift'] })
-  const groupBtn = page.getByTestId('regions-pane').getByTestId('region-group')
+  const groupBtn = page.getByTestId('regions-pane').getByTestId('regions-group-selected')
   await expect(groupBtn).toHaveText(/Group 2/)
   await groupBtn.click()
   const gid = await state(page, (c) => c.pj.doc.groups.at(-1)!.id)

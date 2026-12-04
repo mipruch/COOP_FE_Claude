@@ -1,3 +1,37 @@
+# COOP prototype: how to run
+
+This repository contains a functional UI prototype of COOP for usability testing. It is a UI facade only, with no backend: devices, copying and transcoding are simulated. Uploads are real, local files. Every launch starts fresh from the demo project.
+
+**Mac (recommended: desktop app)**
+
+```bash
+brew install oven-sh/bun/bun   # once
+bun install                    # once, and after every pull
+bun run desktop                # builds and opens the Electron window (1920×1080)
+```
+
+The same steps work on Windows and Linux; install Bun from https://bun.sh.
+
+**In a browser:** `bun run dev`, then open http://localhost:5173. Use Chrome. The browser's own shortcuts (⌘W, ⌘1–4) can interfere, so the desktop app is better for test sessions.
+
+**During a session**
+
+| Shortcut | Action |
+|---|---|
+| ⌘K | command palette |
+| ⌘J | assistant |
+| ⌥1–⌥4 | workspaces |
+| ? | all keyboard shortcuts |
+| ⌃⇧D | hidden moderator panel: take a PC offline, overheat it, fail a copy, set the simulation speed, reset to the demo project between participants |
+
+Right-click any object to see its actions.
+
+**Video formats:** H.264, HEVC, VP9 and AV1 play directly. HAP and ProRes `.mov` files import with their metadata and go through the simulated Transcode queue.
+
+**Checks:** run `bun test tests/unit`, `bun run typecheck`, `bun run e2e` and `bun run e2e:electron`. Results are in [docs/test-report.md](docs/test-report.md); the design is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+---
+
 # Co je COOP?
 
 Coop je distribuovaný media server do displejů, projektorů a dalších zařízení.

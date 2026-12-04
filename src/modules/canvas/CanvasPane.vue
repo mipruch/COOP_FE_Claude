@@ -301,7 +301,8 @@ const rr = () => engine?.requestRender()
 watch(() => [pj.doc, pj.liveDoc, rt.play, rt.selection], rr, { deep: true })
 watch(() => [ui.mode, ui.tool, ui.live, labels.value, identify.value, space.value], rr)
 watch(() => ui.view, (v) => engine?.setView(v))
-watch(() => ui.frameTick, () => (ui.frameWhat === 'all' ? engine?.frameRefs(null) : frameSelection()))
+// after the engine has synced the doc (a just-added region must be part of the frame)
+watch(() => ui.frameTick, () => setTimeout(() => (ui.frameWhat === 'all' ? engine?.frameRefs(null) : frameSelection()), 50))
 watch(() => rt.revealTick, (t) => {
   ui.revealSeen = t
   if (rt.primary && ['region', 'group', 'display', 'clip'].includes(rt.primary.kind)) setTimeout(frameSelection, 50)

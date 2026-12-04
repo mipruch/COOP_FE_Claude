@@ -177,7 +177,7 @@ function insert(sources: (SourceRef | Omit<PlaylistItem, 'id'>)[], at: number) {
   // nothing insertable → no commit, so a refused drop leaves no empty undo step
   if (sources.every((s) => wouldCycle(pj.doc, pl.id, 'source' in s ? s.source : s))) r.skipped = sources.map((s) => ('source' in s ? s.source : s))
   else pj.commit(`Add to ${pl.name}`, (d) => { r = insertSources(d, pl.id, sources, at) })
-  if (r.skipped.length) rt.toast({ kind: 'warning', title: 'A playlist can’t contain itself', body: `“${sourceName(pj.doc, r.skipped[0])}” already contains ${pl.name}, so it was not added.` })
+  if (r.skipped.length) rt.toast({ kind: 'warning', title: `Can’t put ${sourceName(pj.doc, r.skipped[0])} inside ${pl.name}`, body: r.skipped[0].id === pl.id ? 'A playlist can’t contain itself.' : `${sourceName(pj.doc, r.skipped[0])} already contains ${pl.name}, so this would loop forever.` })
   if (r.added.length) { rt.select(null); for (const id of r.added) rt.select({ kind: 'playlistItem', id, parentId: pl.id }, 'add') }
 }
 function removeSelected() {
@@ -186,9 +186,9 @@ function removeSelected() {
 }
 const addable = computed(() => [
   ...pj.doc.assets.map((a) => ({ src: { kind: 'asset' as const, id: a.id }, name: a.name, group: 'Media' })),
-  ...pj.doc.playlists.filter((x) => x.id !== pid.value).map((x) => ({ src: { kind: 'playlist' as const, id: x.id }, name: x.name, group: 'Playlists' })),
+  ...pj.doc.playlists.map((x) => ({ src: { kind: 'playlist' as const, id: x.id }, name: x.name, group: 'Playlists' })),
   ...pj.doc.timelines.map((x) => ({ src: { kind: 'timeline' as const, id: x.id }, name: x.name, group: 'Timelines' })),
-])
+].filter((o) => !wouldCycle(pj.doc, pid.value, o.src))) // only what can go in (no direct or indirect loops)
 </script>
 
 <template>
