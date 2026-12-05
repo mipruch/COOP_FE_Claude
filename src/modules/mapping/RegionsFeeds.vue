@@ -2,11 +2,11 @@
 // Regions & Feeds (Figma 136:5361): region groups (expandable) and loose regions with what feeds them,
 // LIVE / warning state and the displays they reach. Drop content on a row to feed it (UC3, UC6, UF4).
 import { computed, nextTick, reactive, ref, watch } from 'vue'
-import { ChevronDown, ChevronRight, Group, SquarePlus, TriangleAlert } from 'lucide-vue-next'
+import { ChevronDown, ChevronRight, Group, SquarePlus, Trash2, TriangleAlert } from 'lucide-vue-next'
 import type { EntityRef, Id, Region } from '@/core/model'
 import { byId, groupSize, resolveSignal } from '@/core/resolve'
 import { dragging, readDrop, startDrag } from '@/core/dnd'
-import { runCommand } from '@/core/commands'
+import { registerSelectAll, runCommand } from '@/core/commands'
 import { useProject } from '@/core/store/project'
 import { useRuntime } from '@/core/store/runtime'
 import FilterChips from '@/ui/FilterChips.vue'
@@ -17,8 +17,8 @@ import Pill from '@/ui/Pill.vue'
 import IconButton from '@/ui/IconButton.vue'
 import Button from '@/ui/Button.vue'
 import LiveThumb from './LiveThumb.vue'
-import { feedText, groupLayers } from './graph'
-import { addToGroup, feed, groupRegions, newRegion, removeFromGroup } from './index'
+import { feedText, groupLayers, thumbSize } from './graph'
+import { addToGroup, assignLayer, feed, groupRegions, newRegion, removeFromGroup } from './index'
 
 const pj = useProject()
 const rt = useRuntime()
@@ -57,7 +57,14 @@ function reach(rid: Id): string {
 const warnings = (rid: Id) => edit.value.regions[rid]?.warnings ?? []
 const groupWarnings = (gid: Id) => [...new Set((byId(pj.doc.groups, gid)?.regionIds ?? []).flatMap(warnings))]
 
-function click(e: MouseEvent, r: EntityRef) { rt.select(r, e.shiftKey ? 'add' : e.metaKey || e.ctrlKey ? 'toggle' : 'replace') }
+/** flattened visible rows (Shift-click range, select all) */
+const rows = computed<EntityRef[]>(() => [
+  ...groups.value.flatMap(({ g, members }) => [{ kind: 'group' as const, id: g.id }, ...(collapsed.has(g.id) ? [] : members.map((r) => ({ kind: 'region' as const, id: r.id })))]),
+  ...loose.value.map((r) => ({ kind: 'region' as const, id: r.id })),
+])
+registerSelectAll('regions', () => rows.value)
+/** Shift-click selects the range of same-kind rows between the anchor and the click */
+function click(e: MouseEvent, r: EntityRef) { rt.clickSelect(r, e, rows.value.filter((x) => x.kind === r.kind)) }
 function drag(e: DragEvent, id: Id) {
   const refs = rt.isSelected('region', id) ? rt.selection.filter((s) => s.kind === 'region') : [{ kind: 'region' as const, id }]
   startDrag(e, { type: 'entities', refs }, byId(pj.doc.regions, id)?.name)
@@ -69,7 +76,8 @@ const keyAt = (e: DragEvent) => ((e.target as HTMLElement).closest('[data-drop]'
 function onOver(e: DragEvent) {
   const d = dragging.value
   const key = keyAt(e)
-  const ok = d?.type === 'source' ? !!key : d?.type === 'entities' && d.refs.every((r) => r.kind === 'region') && (key.startsWith('group:') || key === '')
+  const layer = d?.type === 'entities' && d.refs.length === 1 && d.refs[0].kind === 'layer'
+  const ok = d?.type === 'source' || layer ? !!key : d?.type === 'entities' && d.refs.every((r) => r.kind === 'region') && (key.startsWith('group:') || key === '')
   if (!ok) { over.value = null; return }
   e.preventDefault()
   over.value = key
@@ -83,6 +91,7 @@ function onDrop(e: DragEvent) {
   const [kind, id] = key.split(':') as ['region' | 'group', Id]
   if (d.type === 'source' && id) return feed({ kind, id }, d.source)
   if (d.type !== 'entities') return
+  if (id && assignLayer(d.refs, { kind, id })) return
   const rids = d.refs.filter((r) => r.kind === 'region').map((r) => r.id)
   if (kind === 'group') { addToGroup(rids, id); collapsed.delete(id) }
   else if (!key) removeFromGroup(rids.filter((r) => byId(pj.doc.regions, r)?.groupId))
@@ -97,6 +106,7 @@ watch(() => rt.revealTick, () => {
   void nextTick(() => list.value?.querySelector(`[data-drop="${r.kind}:${r.id}"]`)?.scrollIntoView({ block: 'nearest' }))
 })
 const selectedRegions = computed(() => rt.selection.filter((s) => s.kind === 'region').map((s) => s.id))
+const deletable = computed(() => rt.selection.filter((s) => s.kind === 'region' || s.kind === 'group'))
 </script>
 
 <template>
@@ -111,7 +121,7 @@ const selectedRegions = computed(() => rt.selection.filter((s) => s.kind === 're
             <button class="-ml-1 text-fg-muted hover:text-fg" :aria-label="collapsed.has(g.id) ? 'Expand' : 'Collapse'" @click.stop="collapsed.has(g.id) ? collapsed.delete(g.id) : collapsed.add(g.id)">
               <component :is="collapsed.has(g.id) ? ChevronRight : ChevronDown" :size="12" />
             </button>
-            <LiveThumb :layers="groupLayers(pj.doc, g.id)" :w="56" :h="32" :label="false" />
+            <div class="flex w-14 shrink-0 justify-center"><LiveThumb :layers="groupLayers(pj.doc, g.id)" v-bind="thumbSize(groupSize(pj.doc, g.id).width, groupSize(pj.doc, g.id).height, 56, 32)" :label="false" /></div>
             <div class="min-w-0 flex-1">
               <div class="flex items-center gap-1.5 text-md font-strong"><span class="size-2 shrink-0 rounded-xs bg-node-group" /><InlineName :entity="{ kind: 'group', id: g.id }" :name="g.name" /></div>
               <div class="truncate text-sm text-fg-muted tabular">{{ groupSize(pj.doc, g.id).width }}×{{ groupSize(pj.doc, g.id).height }} · {{ members.length }} regions</div>
@@ -128,7 +138,7 @@ const selectedRegions = computed(() => rt.selection.filter((s) => s.kind === 're
           <EntityMenu v-for="r in members" :key="r.id" :entity="{ kind: 'region', id: r.id }">
             <ListRow :selected="rt.isSelected('region', r.id)" :height="44" :data-testid="`region-row-${r.id}`" :data-drop="`region:${r.id}`" draggable="true"
               :class="over === `region:${r.id}` && 'outline outline-1 outline-dashed outline-accent bg-accent-subtle'" @dragstart="drag($event, r.id)" @click="click($event, { kind: 'region', id: r.id })">
-              <LiveThumb :layers="[{ regionId: r.id }]" :w="48" :h="27" :label="false" />
+              <div class="flex w-12 shrink-0 justify-center"><LiveThumb :layers="[{ regionId: r.id }]" v-bind="thumbSize(r.width, r.height, 48, 27)" :label="false" /></div>
               <div class="min-w-0 flex-1">
                 <div class="flex items-center gap-1.5 text-md font-strong"><span class="size-2 shrink-0 rounded-xs bg-node-region" /><InlineName :entity="{ kind: 'region', id: r.id }" :name="r.name" /></div>
                 <div :class="['truncate text-sm tabular', reach(r.id) ? 'text-fg-muted' : 'text-warning']">{{ r.width }}×{{ r.height }} · {{ reach(r.id) || 'Not mapped' }}</div>
@@ -148,7 +158,7 @@ const selectedRegions = computed(() => rt.selection.filter((s) => s.kind === 're
       <EntityMenu v-for="r in loose" :key="r.id" :entity="{ kind: 'region', id: r.id }">
         <ListRow :selected="rt.isSelected('region', r.id)" :height="48" class="mb-0.5" :data-testid="`region-row-${r.id}`" :data-drop="`region:${r.id}`" draggable="true"
           :class="over === `region:${r.id}` && 'outline outline-1 outline-dashed outline-accent bg-accent-subtle'" @dragstart="drag($event, r.id)" @click="click($event, { kind: 'region', id: r.id })">
-          <LiveThumb :layers="[{ regionId: r.id }]" :w="56" :h="32" :label="false" />
+          <div class="flex w-14 shrink-0 justify-center"><LiveThumb :layers="[{ regionId: r.id }]" v-bind="thumbSize(r.width, r.height, 56, 32)" :label="false" /></div>
           <div class="min-w-0 flex-1">
             <div class="flex items-center gap-1.5 text-md font-strong"><span class="size-2 shrink-0 rounded-xs bg-node-region" /><InlineName :entity="{ kind: 'region', id: r.id }" :name="r.name" /></div>
             <div :class="['truncate text-sm tabular', reach(r.id) ? 'text-fg-muted' : 'text-warning']">{{ r.width }}×{{ r.height }} · {{ reach(r.id) || 'Not mapped' }}</div>
@@ -162,13 +172,15 @@ const selectedRegions = computed(() => rt.selection.filter((s) => s.kind === 're
         </ListRow>
       </EntityMenu>
       <div v-if="!groups.length && !loose.length" class="px-2 py-6 text-center text-md text-fg-muted">No regions{{ filter !== 'all' ? ' match' : ' yet' }}.</div>
-      <div class="px-2 pt-2 text-sm text-fg-muted">Tip: drag media, a playlist or a timeline onto a row to show it there.</div>
+      <div class="px-2 pt-2 text-sm text-fg-muted">Tip: drag media, a playlist, a timeline or a timeline layer onto a row to show it there.</div>
     </div>
 
     <div class="flex shrink-0 items-center gap-1 border-t border-muted px-2 h-8 text-sm text-fg-muted">
       <IconButton title="New region" data-testid="region-new" @click="newRegion()"><SquarePlus :size="12" /></IconButton>
       <Button variant="ghost" data-testid="regions-group-selected" :title="selectedRegions.length ? 'Group the selected regions (⌘G)' : 'Select regions first (Shift-click), then group them'"
         :disabled="!selectedRegions.length" @click="groupRegions(selectedRegions)"><Group :size="12" />Group{{ selectedRegions.length > 1 ? ` ${selectedRegions.length}` : '' }}</Button>
+      <IconButton :title="deletable.length ? `Delete the ${deletable.length} selected` : 'Select regions or groups to delete'" data-testid="regions-delete" :disabled="!deletable.length"
+        @click="runCommand('entity.delete', deletable[deletable.length - 1])"><Trash2 :size="12" /></IconButton>
       <span class="flex-1" />
       <span>{{ counts.all }} feeds · {{ counts.live }} live · {{ counts.preview }} preview</span>
     </div>

@@ -10,6 +10,10 @@ import { deleteEntity, setFeed, sourceName } from '@/core/entities'
 import { useProject } from '@/core/store/project'
 import { useRuntime } from '@/core/store/runtime'
 import { ensurePanel } from '@/shell/dock'
+import { groupRegions as groupInPlace, regionWorld } from '@/modules/canvas/ops'
+import { matrixPose, poseMatrix } from '@/modules/canvas/math'
+import { setTarget } from '@/modules/timeline/index'
+import { timelineOfLayer } from '@/modules/timeline/state'
 import { autoLayout, TARGET_X, type Pos } from './graph'
 
 /** the Vue Flow instance of the Mapping pane (set on pane ready) – used by fit/zoom commands */
@@ -21,11 +25,10 @@ function freeSlot(d: ProjectDoc): Pos {
   const ys = Object.entries(d.graph.positions).filter(([k]) => !k.startsWith('pc:')).map(([, p]) => p.y)
   return { x: TARGET_X, y: (ys.length ? Math.max(...ys) : 0) + 220 }
 }
-/** world pose of a region (poses of grouped regions are group-relative). ponytail: ignores group rotation/scale */
+/** turn a grouped region's (group-relative) pose into its world pose, so it stays where it is when it leaves the group */
 function toWorld(d: ProjectDoc, rid: Id) {
-  const r = byId(d.regions, rid)
-  const g = r?.groupId ? byId(d.groups, r.groupId) : undefined
-  if (r && g) { r.pose.pos.x += g.pose.pos.x; r.pose.pos.y += g.pose.pos.y; r.pose.pos.z += g.pose.pos.z }
+  const r = byId(d.regions, rid), w = regionWorld(d, rid)
+  if (r && w) r.pose = w
 }
 
 export function newRegion(at?: Pos): Id {
@@ -33,8 +36,8 @@ export function newRegion(at?: Pos): Id {
   const rt = useRuntime()
   const id = uid('r')
   pj.commit('New region', (d) => {
-    const n = d.regions.filter((r) => !r.groupId).length
-    d.regions.push({ id, name: nextName(d.regions.map((r) => r.name), 'Region'), width: 1920, height: 1080, groupId: null, feed: null, scaling: 'fit', pose: { ...identity(), pos: { x: -4 + n * 2.2, y: 1.2, z: 6 } } })
+    const n = d.regions.filter((r) => !r.groupId).length // new regions abut (1920 px = 1.92 m), so grouping them spans without gaps
+    d.regions.push({ id, name: nextName(d.regions.map((r) => r.name), 'Region'), width: 1920, height: 1080, groupId: null, feed: null, scaling: 'fit', pose: { ...identity(), pos: { x: -4 + n * 1.92, y: 1.2, z: 6 } } })
     d.graph.positions[`region:${id}`] = at ?? freeSlot(d)
   })
   rt.select({ kind: 'region', id })
@@ -42,20 +45,18 @@ export function newRegion(at?: Pos): Id {
   return id
 }
 
-/** group regions into a new spanning group (UC6); with no regions creates an empty group */
+/** group regions into a new spanning group without moving them (UC6, canvas ops); with no regions creates an empty group */
 export function groupRegions(ids: Id[], at?: Pos): Id {
   const pj = useProject()
   const rt = useRuntime()
-  const gid = uid('g')
+  let gid = uid('g')
   pj.commit(ids.length ? `Group ${ids.length} regions` : 'New region group', (d) => {
-    const rs = ids.map((id) => byId(d.regions, id)).filter((r) => !!r)
-    for (const r of rs) { toWorld(d, r.id); for (const g of d.groups) g.regionIds = g.regionIds.filter((x) => x !== r.id) }
-    rs.sort((a, b) => a.pose.pos.x - b.pose.pos.x) // left → right defines the spanning slices
-    const c = rs.length ? { x: rs.reduce((s, r) => s + r.pose.pos.x, 0) / rs.length, y: rs[0].pose.pos.y, z: rs[0].pose.pos.z } : { x: 0, y: 1.6, z: 0 }
-    for (const r of rs) { r.groupId = gid; r.pose.pos = { x: r.pose.pos.x - c.x, y: r.pose.pos.y - c.y, z: r.pose.pos.z - c.z } }
-    const firstPos = rs.map((r) => d.graph.positions[`region:${r.id}`]).find(Boolean)
-    for (const r of rs) delete d.graph.positions[`region:${r.id}`]
-    d.groups.push({ id: gid, name: nextName(d.groups.map((g) => g.name), 'Group'), regionIds: rs.map((r) => r.id), feed: null, scaling: 'fill', pose: { ...identity(), pos: c } })
+    const firstPos = ids.map((id) => d.graph.positions[`region:${id}`]).find(Boolean)
+    const made = groupInPlace(d, ids)
+    if (made) gid = made
+    else d.groups.push({ id: gid, name: nextName(d.groups.map((g) => g.name), 'Group'), regionIds: [], feed: null, scaling: 'fill', pose: { ...identity(), pos: { x: 0, y: 1.6, z: 0 } } })
+    for (const id of ids) delete d.graph.positions[`region:${id}`]
+    for (const k of Object.keys(d.graph.positions)) if (k.startsWith('group:') && !byId(d.groups, k.slice(6))) delete d.graph.positions[k] // emptied groups
     d.graph.positions[`group:${gid}`] = at ?? firstPos ?? freeSlot(d)
   })
   rt.select({ kind: 'group', id: gid })
@@ -90,7 +91,7 @@ export function addToGroup(rids: Id[], gid: Id) {
       toWorld(d, rid)
       for (const o of d.groups) o.regionIds = o.regionIds.filter((x) => x !== rid)
       r.groupId = gid
-      r.pose.pos = { x: r.pose.pos.x - grp.pose.pos.x, y: r.pose.pos.y - grp.pose.pos.y, z: r.pose.pos.z - grp.pose.pos.z }
+      r.pose = matrixPose(poseMatrix(grp.pose).invert().multiply(poseMatrix(r.pose)))
       grp.regionIds.push(rid)
       delete d.graph.positions[`region:${rid}`]
     }
@@ -121,6 +122,15 @@ export function feed(target: { kind: 'region' | 'group'; id: Id }, source: Sourc
   let replaced: string[] = []
   pj.commit(source ? `Show ${sourceName(pj.doc, source)} on ${e.name}` : `Clear ${e.name}`, (d) => { replaced = setFeed(d, target, source).replaced })
   if (replaced.length) rt.toast({ kind: 'info', title: `${e.name} now shows ${sourceName(pj.doc, source)}`, body: `Replaced: ${replaced.join(', ')}`, action: { label: 'Undo', run: () => pj.undo() } })
+}
+
+/** drop of a timeline layer (header drag) on a region / group: route the layer there. False if the payload is no layer. */
+export function assignLayer(refs: EntityRef[], target: { kind: 'region' | 'group'; id: Id }): boolean {
+  const l = refs.length === 1 && refs[0].kind === 'layer' ? refs[0] : null
+  const tlId = l && (l.parentId ?? timelineOfLayer(useProject().doc, l.id)?.id)
+  if (!l || !tlId) return false
+  setTarget(tlId, l.id, target)
+  return true
 }
 
 export function connect(pcId: Id, outputId: Id, regionId: Id) {

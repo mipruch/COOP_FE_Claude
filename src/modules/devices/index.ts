@@ -1,7 +1,7 @@
 // devices module: PC / display commands, folder (room) organisation and the device simulator.
-import { FileText, FolderInput, FolderPlus, Power, RotateCw, ScanEye, Thermometer, WifiOff, Wifi, HardDriveDownload, RotateCcw } from 'lucide-vue-next'
-import { defineCommands, type CommandCtx } from '@/core/commands'
-import type { EntityRef, Folder, Id } from '@/core/model'
+import { FileText, FolderInput, FolderPlus, Monitor, Plus, Power, RotateCw, ScanEye, Thermometer, WifiOff, Wifi, HardDriveDownload, RotateCcw } from 'lucide-vue-next'
+import { defineCommands, runCommand, type CommandCtx } from '@/core/commands'
+import type { EntityRef, Folder, Id, PCRuntime } from '@/core/model'
 import { uid } from '@/core/model'
 import { byId } from '@/core/resolve'
 import { useProject } from '@/core/store/project'
@@ -25,6 +25,49 @@ export function newFolder(scope: Scope, refs: EntityRef[] = []) {
   rt.select({ kind: 'folder', id })
   setTimeout(() => (rt.renaming = { kind: 'folder', id }), 30)
   return id
+}
+
+/** folder a new item goes into: the selected folder of `scope`, or the folder of the selected PC / display */
+function selectedFolder(scope: Scope): Id | null {
+  const pj = useProject()
+  const r = useRuntime().primary
+  if (r?.kind === 'folder') return byId(pj.doc.folders, r.id)?.scope === scope ? r.id : null
+  if (scope === 'pcs' && r?.kind === 'pc') return byId(pj.doc.pcs, r.id)?.folderId ?? null
+  if (scope === 'displays' && r?.kind === 'display') return byId(pj.doc.displays, r.id)?.folderId ?? null
+  return null
+}
+
+const hex = () => Math.floor(Math.random() * 256).toString(16).padStart(2, '0').toUpperCase()
+/** add a PC (one 1080p60 HDMI output) to the selected folder, bring it online in the simulator and start renaming it */
+export function addPC(): Id {
+  const pj = useProject()
+  const rt = useRuntime()
+  const id = uid('pc')
+  const used = new Set(pj.doc.pcs.map((p) => p.ip))
+  let n = 240
+  while (used.has(`10.54.18.${n}`) && n < 254) n++
+  pj.commit('Add PC', (d) => {
+    d.pcs.push({
+      id, name: 'New PC', ip: `10.54.18.${n}`, mac: Array.from({ length: 6 }, hex).join(':'), os: 'Windows 11 Pro 23H2', version: '2.4.1 (build 1182)',
+      folderId: selectedFolder('pcs'), gpu: { model: 'NVIDIA RTX A2000', driver: '552.22', memoryGiB: 12 },
+      outputs: [{ id: uid('o'), name: 'HDMI 1', width: 1920, height: 1080, hz: 60, warped: false }],
+    })
+  })
+  // runtime telemetry, same shape as seedRuntimePCs()
+  const flat = (v: number) => Array.from({ length: 60 }, () => v)
+  rt.pcs[id] = { status: 'online', lastSeen: Date.now(), metrics: { gpu: 2, memGiB: 0.8, temp: 40, enc: 0, dec: 0 }, history: { gpu: flat(2), mem: flat(0.8), temp: flat(40) } } satisfies PCRuntime
+  rt.select({ kind: 'pc', id })
+  setTimeout(() => (rt.renaming = { kind: 'pc', id }), 30)
+  return id
+}
+
+/** add a display (Canvas command) and put it into the selected room */
+export async function addDisplayHere() {
+  const rt = useRuntime()
+  const room = selectedFolder('displays')
+  await runCommand('canvas.addDisplay')
+  const r = rt.primary
+  if (room && r?.kind === 'display') moveToFolder([r], room)
 }
 
 /** move PCs / displays into a folder (null = top level) — one undo step */
@@ -91,6 +134,8 @@ export function register() {
       id: 'pc.moveToFolder', title: 'Move to folder…', group: 'Devices', icon: FolderInput, contexts: ['pc'], menuSection: 4,
       when: (c) => c.target?.kind === 'pc', run: (c) => pickFolder('pcs', targets(c, ['pc'])),
     },
+    { id: 'devices.addPC', title: 'Add PC', hint: 'PCs', group: 'Devices', icon: Plus, run: () => { addPC() } },
+    { id: 'devices.addDisplay', title: 'Add display to the selected room', hint: 'Displays', group: 'Devices', icon: Monitor, hidden: true, run: () => addDisplayHere() },
     { id: 'pcs.newFolder', title: 'New PC folder', group: 'Devices', icon: FolderPlus, shortcut: 'mod+shift+f', scope: 'pcs', run: (c) => { newFolder('pcs', targets(c, ['pc'])) } },
     {
       id: 'display.identify', title: 'Identify display', hint: 'Blink the PC that drives it', group: 'Devices', icon: ScanEye, contexts: ['display'], menuSection: 2,

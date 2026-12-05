@@ -80,7 +80,7 @@ test('create two regions, group them, connect one output to both and crop each h
   await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2)
   await page.mouse.down()
   await page.mouse.move(b.x + b.width, b.y + b.height / 2, { steps: 5 })
-  await page.mouse.move(b.x + b.width * 1.6, b.y + b.height / 2, { steps: 5 }) // past the edge: clamped
+  await page.mouse.move(b.x + b.width * 1.5, b.y + b.height / 2, { steps: 5 }) // snaps to the right edge (the region may also hang outside)
   await page.mouse.up()
   await poll(page, (c, id) => c.pj.doc.mappings.find((m) => m.id === id)!.crop, 10_000, m2).toEqual({ x: 0.5, y: 0, w: 0.5, h: 1 })
 

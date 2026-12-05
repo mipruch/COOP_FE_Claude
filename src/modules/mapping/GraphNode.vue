@@ -12,7 +12,7 @@ import InlineName from '@/ui/InlineName.vue'
 import TypeTag from '@/ui/TypeTag.vue'
 import Pill from '@/ui/Pill.vue'
 import LiveThumb from './LiveThumb.vue'
-import { groupLayers } from './graph'
+import { groupLayers, outsideOf, thumbSize } from './graph'
 import { now } from '@/modules/devices/simulator'
 
 const p = defineProps<{ kind: 'pc' | 'region' | 'group'; id: Id; dim?: boolean; dropKey?: string | null }>()
@@ -35,7 +35,9 @@ const members = computed(() => (group.value?.regionIds ?? []).map((id) => byId(p
 const gsize = computed(() => groupSize(pj.doc, p.id))
 const gLayers = computed(() => groupLayers(pj.doc, p.id))
 const live = (rid: Id) => !!signal.value.regions[rid]?.live
-const warn = (rid: Id) => signal.value.regions[rid]?.warnings.join('\n')
+const warn = (rid: Id) => [...(signal.value.regions[rid]?.warnings ?? []), ...pj.doc.mappings.filter((m) => m.regionId === rid).map((m) => outsideOf(pj.doc, m)).filter(Boolean)].join('\n')
+// thumbnails keep the aspect ratio of the real resolution
+const gThumb = computed(() => thumbSize(gsize.value.width, gsize.value.height, 206, 150))
 
 function pick(e: MouseEvent, r: EntityRef) { rt.select(r, e.shiftKey ? 'add' : e.metaKey || e.ctrlKey ? 'toggle' : 'replace') }
 const ring = (key: string, sel: boolean) => [p.dropKey === key && 'outline-2 outline-dashed outline-accent', sel && 'border-accent shadow-[0_0_0_3px_var(--color-accent-subtle),0_0_18px_var(--color-accent-subtle)]']
@@ -61,7 +63,7 @@ const ring = (key: string, sel: boolean) => [p.dropKey === key && 'outline-2 out
       </div>
       <div v-for="o in pc.outputs" :key="o.id" class="relative px-2.5 py-1" @click.stop="pick($event, { kind: 'output', id: o.id, parentId: pc.id })">
         <div class="mb-1 flex items-center text-sm leading-none"><span class="flex-1 font-strong">{{ o.name }}</span><span class="text-fg-muted tabular">{{ o.width }}×{{ o.height }}</span></div>
-        <LiveThumb :layers="outLayers(o.id)" :offline="offline" :w="138" :h="58" :class="rt.isSelected('output', o.id) && 'outline-2 outline-accent'">
+        <LiveThumb :layers="outLayers(o.id)" :offline="offline" v-bind="thumbSize(o.width, o.height, 138, 104)" :class="rt.isSelected('output', o.id) && 'outline-2 outline-accent'">
           <Pill v-if="o.warped" class="absolute bottom-1 left-1 bg-bg/80" tone="warning"><Spline :size="9" />Warped</Pill>
         </LiveThumb>
         <Handle :id="o.id" type="source" :position="Position.Right" :data-testid="`handle-${o.id}`" class="!top-3 !bg-accent" :title="`Drag to a region to show it on ${pc.name} ${o.name}`" />
@@ -82,7 +84,7 @@ const ring = (key: string, sel: boolean) => [p.dropKey === key && 'outline-2 out
           <span v-else-if="warn(id)" class="text-warning" :title="warn(id)">⚠</span>
         </div>
       </div>
-      <div class="p-2.5"><LiveThumb :layers="[{ regionId: id }]" /></div>
+      <div class="flex justify-center p-2.5"><LiveThumb :layers="[{ regionId: id }]" v-bind="thumbSize(region.width, region.height, 136, 136)" /></div>
     </div>
 
     <!-- Group: nested region rows, each with its own input handle -->
@@ -97,9 +99,9 @@ const ring = (key: string, sel: boolean) => [p.dropKey === key && 'outline-2 out
           <Pill v-if="members.some((r) => live(r.id))" tone="danger" dot>LIVE</Pill>
         </div>
       </div>
-      <div class="border-t border-muted p-2.5 pb-1">
-        <LiveThumb v-if="members.length" :layers="gLayers" :w="206" :h="Math.max(24, Math.min(76, Math.round(206 * gsize.height / Math.max(1, gsize.width))))" />
-        <div v-else class="rounded-sm border border-dashed border-muted px-2 py-3 text-center text-sm text-fg-muted">Drag regions here, or select regions and press Group</div>
+      <div class="flex justify-center border-t border-muted p-2.5 pb-1">
+        <LiveThumb v-if="members.length" :layers="gLayers" v-bind="gThumb" />
+        <div v-else class="w-full rounded-sm border border-dashed border-muted px-2 py-3 text-center text-sm text-fg-muted">Drag regions here, or select regions and press Group</div>
       </div>
       <div class="flex flex-col gap-1 px-2.5 pb-2.5 pt-1">
         <EntityMenu v-for="r in members" :key="r.id" :entity="{ kind: 'region', id: r.id }">
@@ -107,7 +109,7 @@ const ring = (key: string, sel: boolean) => [p.dropKey === key && 'outline-2 out
           :class="['relative flex items-center gap-2 rounded-sm border bg-bg px-1.5 py-1', rt.isSelected('region', r.id) ? 'border-accent-border bg-accent-subtle' : 'border-transparent', dropKey === `region:${r.id}` && 'outline-2 outline-dashed outline-accent']"
           @click.stop="pick($event, { kind: 'region', id: r.id })">
           <Handle :id="r.id" type="target" :position="Position.Left" :data-testid="`handle-${r.id}`" class="!-left-[16px] !bg-node-group" />
-          <LiveThumb :layers="[{ regionId: r.id }]" :w="32" :h="18" :label="false" />
+          <div class="flex w-8 shrink-0 justify-center"><LiveThumb :layers="[{ regionId: r.id }]" v-bind="thumbSize(r.width, r.height, 32, 24)" :label="false" /></div>
           <div class="min-w-0 flex-1">
             <div class="truncate text-sm font-strong">{{ r.name }}</div>
             <div class="text-sm text-fg-muted tabular">{{ r.width }}×{{ r.height }}</div>

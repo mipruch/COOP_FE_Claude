@@ -1,13 +1,14 @@
 <script setup lang="ts">
 // Shared list body of the PCs and Displays panes: search, status filter chips, folders (rooms)
-// with problem badges, multi-select, keyboard navigation, drag & drop into folders.
+// with problem badges, multi-select (Shift = range), keyboard navigation, drag & drop into folders.
+// Footer: add (PC / display), new folder, delete, collapse / expand all, stats.
 import { computed, nextTick, reactive, ref, watch } from 'vue'
-import { ChevronsDownUp, ChevronsUpDown, FolderInput, FolderPlus } from 'lucide-vue-next'
+import { ChevronsDownUp, ChevronsUpDown, FolderInput, FolderPlus, Plus, Trash2 } from 'lucide-vue-next'
 import type { EntityRef, Folder, Id, PCStatus } from '@/core/model'
 import { useProject } from '@/core/store/project'
 import { useRuntime } from '@/core/store/runtime'
 import { dragging, readDrop, startDrag } from '@/core/dnd'
-import { runCommand } from '@/core/commands'
+import { registerSelectAll, runCommand } from '@/core/commands'
 import SearchField from '@/ui/SearchField.vue'
 import FilterChips from '@/ui/FilterChips.vue'
 import FolderHeader from '@/ui/FolderHeader.vue'
@@ -16,7 +17,7 @@ import EntityMenu from '@/ui/EntityMenu.vue'
 import InlineName from '@/ui/InlineName.vue'
 import IconButton from '@/ui/IconButton.vue'
 import Button from '@/ui/Button.vue'
-import { moveToFolder, newFolder, pickFolder } from './index'
+import { addDisplayHere, addPC, moveToFolder, newFolder, pickFolder } from './index'
 
 export interface TreeItem { id: Id; name: string; folderId: Id | null; status: PCStatus | 'none'; search: string }
 type Filter = 'all' | 'online' | 'warning' | 'offline'
@@ -65,10 +66,10 @@ const rows = computed<EntityRef[]>(() => [
 ])
 
 const ref_ = (id: Id): EntityRef => ({ kind: p.kind, id })
-function click(e: MouseEvent, r: EntityRef) {
-  rt.select(r, e.shiftKey ? 'add' : e.metaKey || e.ctrlKey ? 'toggle' : 'replace')
-}
+/** Shift-click selects the range of same-kind rows between the anchor and the click */
+function click(e: MouseEvent, r: EntityRef) { rt.clickSelect(r, e, rows.value.filter((x) => x.kind === r.kind)) }
 const selected = computed(() => rt.selection.filter((s) => s.kind === p.kind))
+registerSelectAll(p.scope, () => p.items.filter(visible).map((i) => ref_(i.id)))
 
 const list = ref<HTMLElement>()
 function scrollTo(r: EntityRef) {
@@ -83,7 +84,7 @@ function onKey(e: KeyboardEvent) {
   const folder = cur?.kind === 'folder' ? folders.value.find((f) => f.id === cur.id) : undefined
   if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
     const next = rows.value[Math.min(rows.value.length - 1, Math.max(0, idx + (e.key === 'ArrowDown' ? 1 : -1)))]
-    if (next) { rt.select(next, e.shiftKey ? 'add' : 'replace'); scrollTo(next) }
+    if (next) { click({ shiftKey: e.shiftKey, metaKey: false, ctrlKey: false } as MouseEvent, next); scrollTo(next) }
   } else if (e.key === 'Enter' && cur && cur.kind !== 'folder') runCommand('entity.details', cur)
   else if (e.key === 'Enter' && folder) toggle(folder)
   else if (e.key === 'ArrowRight' && folder) collapsed.delete(folder.id)
@@ -120,6 +121,15 @@ function drop(e: DragEvent) {
   if (fid) collapsed.delete(fid)
   moveToFolder(refs, fid || null)
 }
+/** what Delete removes: the selected rows of this list (items, or folders of this scope) */
+const deletable = computed(() => rt.selection.filter((s) => s.kind === p.kind || (s.kind === 'folder' && folders.value.some((f) => f.id === s.id))))
+async function add() {
+  if (p.kind === 'pc') addPC(); else await addDisplayHere()
+  const r = rt.primary
+  const fid = r?.kind === p.kind ? (p.kind === 'pc' ? pj.doc.pcs : pj.doc.displays).find((x) => x.id === r.id)?.folderId : null
+  if (fid) collapsed.delete(fid)
+  if (r) scrollTo(r)
+}
 const allCollapsed = computed(() => folders.value.every((f) => collapsed.has(f.id)))
 function collapseAll() { const c = !allCollapsed.value; for (const f of folders.value) c ? collapsed.add(f.id) : collapsed.delete(f.id) }
 </script>
@@ -129,7 +139,6 @@ function collapseAll() { const c = !allCollapsed.value; for (const f of folders.
     <div class="flex shrink-0 flex-col gap-2 px-2 pt-1 pb-2">
       <div class="flex items-center gap-1.5">
         <SearchField v-model="query" :placeholder="placeholder" :data-testid="`${scope}-search`" />
-        <IconButton bordered :title="selected.length ? `New folder with the ${selected.length} selected` : `New folder (${scope === 'pcs' ? 'PCs' : 'rooms'})`" :data-testid="`${scope}-new-folder`" @click="newFolder(scope, selected)"><FolderPlus :size="12" /></IconButton>
       </div>
       <FilterChips v-model="filter" :options="chips" :testid="`${kind}-filter`" />
     </div>
@@ -138,7 +147,7 @@ function collapseAll() { const c = !allCollapsed.value; for (const f of folders.
       data-folder="" @keydown="onKey" @dragover="over" @dragleave="dropFolder = null" @drop="drop">
       <div v-for="g in groups" :key="g.f.id" :data-folder="g.f.id" class="mb-0.5">
         <EntityMenu :entity="{ kind: 'folder', id: g.f.id }">
-          <div :data-testid="`folder-${g.f.id}`" :data-key="`folder:${g.f.id}`" @click="rt.select({ kind: 'folder', id: g.f.id })">
+          <div :data-testid="`folder-${g.f.id}`" :data-key="`folder:${g.f.id}`" @click="click($event, { kind: 'folder', id: g.f.id })">
             <FolderHeader :name="g.f.name" :open="isOpen(g.f)" :count="plural(g.all.length)" :alert="g.alert" :alert-tone="g.tone" :color="g.f.color"
               :drop-target="dropFolder === g.f.id" :selected="rt.isSelected('folder', g.f.id)" @toggle="toggle(g.f)">
               <template #name><InlineName :entity="{ kind: 'folder', id: g.f.id }" :name="g.f.name" /></template>
@@ -173,8 +182,11 @@ function collapseAll() { const c = !allCollapsed.value; for (const f of folders.
       <Button data-testid="bulk-move" @click="pickFolder(scope, selected)"><FolderInput :size="12" />Move to folder…</Button>
     </div>
     <div class="flex shrink-0 items-center gap-1 border-t border-muted px-2 h-8 text-sm text-fg-muted">
-      <IconButton :title="selected.length ? `New folder with the ${selected.length} selected` : `New folder`" @click="newFolder(scope, selected)"><FolderPlus :size="12" /></IconButton>
-      <IconButton :title="allCollapsed ? 'Expand all folders' : 'Collapse all folders'" @click="collapseAll"><component :is="allCollapsed ? ChevronsUpDown : ChevronsDownUp" :size="12" /></IconButton>
+      <IconButton :title="kind === 'pc' ? 'Add PC' : 'Add display'" :data-testid="`${scope}-add`" @click="add"><Plus :size="12" /></IconButton>
+      <IconButton :title="selected.length ? `New folder with the ${selected.length} selected` : `New folder (${scope === 'pcs' ? 'PCs' : 'rooms'})`" :data-testid="`${scope}-new-folder`" @click="newFolder(scope, selected)"><FolderPlus :size="12" /></IconButton>
+      <IconButton :title="deletable.length ? `Delete the ${deletable.length} selected` : 'Select something to delete'" :data-testid="`${scope}-delete`" :disabled="!deletable.length"
+        @click="runCommand('entity.delete', deletable[deletable.length - 1])"><Trash2 :size="12" /></IconButton>
+      <IconButton :title="allCollapsed ? 'Expand all folders' : 'Collapse all folders'" :data-testid="`${scope}-collapse`" @click="collapseAll"><component :is="allCollapsed ? ChevronsUpDown : ChevronsDownUp" :size="12" /></IconButton>
       <span class="flex-1" />
       <slot name="footer" />
     </div>
