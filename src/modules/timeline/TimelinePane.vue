@@ -5,7 +5,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, watchEffect } from 'vue'
 import { Plus, Film } from 'lucide-vue-next'
 import type { Clip, EntityRef, Id, SourceRef } from '@/core/model'
-import { byId, clipEnd, clipLength, fmtTime, sourceDuration, timelineLength, wouldCycle } from '@/core/resolve'
+import { byId, clipEnd, clipLength, fmtTC, fmtTime, sourceDuration, timelineLength, wouldCycle } from '@/core/resolve'
 import { sourceName } from '@/core/entities'
 import { assetUrl } from '@/core/media'
 import { dragging, hasFiles, readDrop } from '@/core/dnd'
@@ -18,7 +18,7 @@ import IconButton from '@/ui/IconButton.vue'
 import TimelineToolbar from './TimelineToolbar.vue'
 import TimelineClip from './TimelineClip.vue'
 import LayerHeader from './LayerHeader.vue'
-import { clipsInRange, insertClip, moveClips, reorderLayer, resolveOverlap, roundFrame, snap, snapTargets, tickStep, trimClip } from './ops'
+import { clipsInRange, fpsOf, insertClip, moveClips, reorderLayer, replaceClipSource, resolveOverlap, roundFrame, snap, snapTargets, tickStep, trimClip } from './ops'
 import { defaultLength, isMissing, HEAD, maxOut, openTimeline, PAD, playKey, ROW, setZoom, ui } from './state'
 import { makeClip, newLayer, playhead, seek, stepInto } from './index'
 import type { ClipLook } from './TimelineClip.vue'
@@ -31,6 +31,8 @@ const len = computed(() => (tl.value ? timelineLength(tl.value) : 0))
 const trackW = computed(() => Math.max(ui.viewW, PAD * 2 + (len.value + 30) * pps.value))
 const bodyH = computed(() => ((tl.value?.layers.length ?? 0) + 1) * ROW)
 const xOf = (t: number) => PAD + t * pps.value
+const fps = computed(() => fpsOf(tl.value))
+const tc = (t: number) => fmtTC(t, fps.value)
 const previewing = computed(() => pj.mode === 'preview' && pj.pending.length > 0)
 
 // ---------- clip presentation ----------
@@ -44,13 +46,14 @@ const layerOf = (c: Clip) => tl.value?.layers[layerIndex.value.get(c.layerId) ??
 const selectedIds = computed(() => new Set(rt.selectedIds('clip')))
 
 // ---------- ruler ----------
-const step = computed(() => tickStep(pps.value))
+const step = computed(() => tickStep(pps.value, 90, fps.value))
 const ticks = computed(() => {
   const n = Math.ceil((trackW.value - PAD) / pps.value / step.value)
-  return Array.from({ length: n + 1 }, (_, i) => i * step.value)
+  const frames = Math.round(step.value * fps.value) // whole frames per tick below 1 s → exact frame times
+  return Array.from({ length: n + 1 }, (_, i) => (step.value < 1 ? (i * frames) / fps.value : i * step.value))
 })
 const minorBg = computed(() => {
-  const major = step.value * pps.value, minor = major / 6
+  const major = step.value * pps.value, minor = step.value < 1 ? pps.value / fps.value : major / 6
   return {
     backgroundImage: `repeating-linear-gradient(90deg, var(--color-muted) 0 1px, transparent 1px ${minor}px)`,
     backgroundPosition: `${PAD}px 100%`, backgroundSize: `100% 3px`, backgroundRepeat: 'no-repeat',
@@ -60,7 +63,8 @@ const gridBg = computed(() => ({
   backgroundImage: `repeating-linear-gradient(90deg, var(--color-grid) 0 1px, transparent 1px ${step.value * pps.value}px)`,
   backgroundPosition: `${PAD}px 0`,
 }))
-const fmtTick = (t: number) => fmtTime(t)
+/** MM:SS at coarse zoom, frame timecode once the ticks are closer than a second */
+const fmtTick = (t: number) => (step.value < 1 ? tc(t) : fmtTime(t))
 
 // ---------- layout / zoom ----------
 const scroller = ref<HTMLElement>()
@@ -105,7 +109,7 @@ watchEffect(() => {
   const px = xOf(s.time)
   if (headLine.value) headLine.value.style.transform = `translateX(${px}px)`
   if (headHandle.value) headHandle.value.style.transform = `translateX(${px}px)`
-  if (headLabel.value) headLabel.value.textContent = fmtTime(s.time)
+  if (headLabel.value) headLabel.value.textContent = tc(s.time)
   const sc = scroller.value
   if (s.playing && sc && !drag && (px > sc.scrollLeft + ui.viewW - 24 || px < sc.scrollLeft)) sc.scrollLeft = Math.max(0, px - 80)
 })
@@ -196,11 +200,11 @@ function clipDown(e: PointerEvent, id: Id, edge?: 'in' | 'out') {
       snapped = d != null
       if (d != null) dt += d
       Object.assign(preview, { start: c.start, in: c.in, out: c.out })
-      trimClip(preview, edge, dt, mOut)
+      trimClip(preview, edge, dt, mOut, fps.value)
       els[0].style.left = xOf(preview.start) + 'px'
       els[0].style.width = clipLength(preview) * pps.value + 'px'
       const at = edge === 'in' ? preview.start : clipEnd(preview)
-      showGuide(snapped ? at : null, `${edge === 'in' ? 'In' : 'Out'} ${fmtTime(at, true)} · ${fmtTime(clipLength(preview), true)}`, p)
+      showGuide(snapped ? at : null, `${edge === 'in' ? 'In' : 'Out'} ${tc(at)} · ${tc(clipLength(preview))}`, p)
     } else {
       const vals = moving.flatMap((x) => [x.start + dt, clipEnd(x) + dt])
       const d = ev.altKey && !alt ? null : snap(vals, targets, SNAP_PX / pps.value)
@@ -210,7 +214,7 @@ function clipDown(e: PointerEvent, id: Id, edge?: 'in' | 'out') {
       dLayer = Math.round((p.y - p0.y) / ROW)
       dLayer = Math.max(-Math.min(...rows), Math.min(T.layers.length - 1 - Math.max(...rows), dLayer))
       for (const el of els) { el.style.transform = `translate(${dt * pps.value}px, ${dLayer * ROW}px)`; el.style.zIndex = '5'; if (alt) el.style.opacity = '0.75' }
-      showGuide(snapped ? (vals.map((v) => v + (d ?? 0)).find((v) => targets.some((t) => Math.abs(t - v) < 1e-6)) ?? null) : null, `${alt ? 'Copy · ' : ''}${fmtTime(c.start + dt, true)}${dLayer ? ` · layer ${(rows[0] + dLayer) + 1}` : ''}`, p)
+      showGuide(snapped ? (vals.map((v) => v + (d ?? 0)).find((v) => targets.some((t) => Math.abs(t - v) < 1e-6)) ?? null) : null, `${alt ? 'Copy · ' : ''}${tc(c.start + dt)}${dLayer ? ` · layer ${(rows[0] + dLayer) + 1}` : ''}`, p)
     }
   }
   const up = () => {
@@ -222,10 +226,10 @@ function clipDown(e: PointerEvent, id: Id, edge?: 'in' | 'out') {
     for (const el of els) { el.style.transform = ''; el.style.zIndex = ''; el.style.opacity = '' }
     if (edge) { els[0].style.left = xOf(c.start) + 'px'; els[0].style.width = clipLength(c) * pps.value + 'px' }
     if (!moved) { if (!e.shiftKey && !mod && selectedIds.value.size > 1) rt.select(ref_); return }
-    if (!snapped) dt = roundFrame(dt)
+    if (!snapped) dt = roundFrame(dt, fps.value)
     const tid = T.id
     if (edge) {
-      pj.commit(`Trim ${c.name}`, (d) => { const x = byId(byId(d.timelines, tid)!.clips, id); if (x) { trimClip(x, edge, dt, mOut); resolveOverlap(byId(d.timelines, tid)!, id) } })
+      pj.commit(`Trim ${c.name}`, (d) => { const x = byId(byId(d.timelines, tid)!.clips, id); if (x) { trimClip(x, edge, dt, mOut, fps.value); resolveOverlap(byId(d.timelines, tid)!, id) } })
     } else if (alt) {
       let copies: Id[] = []
       pj.commit(`Duplicate ${moving.length > 1 ? moving.length + ' clips' : c.name}`, (d) => {
@@ -313,7 +317,7 @@ function cueDown(e: PointerEvent, el: HTMLElement) {
   const move = (ev: PointerEvent) => {
     t = Math.max(0, q.time + (ev.clientX - x0) / pps.value)
     const d = snap([t], targets, SNAP_PX / pps.value)
-    t = d != null ? t + d : roundFrame(t)
+    t = d != null ? t + d : roundFrame(t, fps.value)
     for (const l of lines) l.style.left = xOf(t) + 'px'
   }
   const up = () => {
@@ -332,7 +336,7 @@ function dropPos(e: DragEvent) {
   const p = pt(e)
   let t = Math.max(0, (p.x - PAD) / pps.value)
   if (ui.snap && tl.value) { const d = snap([t], [...snapTargets(tl.value), playhead(tl.value.id).time], SNAP_PX / pps.value); if (d != null) t += d }
-  return { t: roundFrame(t), row: Math.max(0, Math.min(tl.value?.layers.length ?? 0, Math.floor(p.y / ROW))) }
+  return { t: roundFrame(t, fps.value), row: Math.max(0, Math.min(tl.value?.layers.length ?? 0, Math.floor(p.y / ROW))) }
 }
 function payloadSources(): SourceRef[] {
   const p = dragging.value
@@ -340,41 +344,67 @@ function payloadSources(): SourceRef[] {
   const refs = (p.refs ?? []).filter((r) => r.kind === 'asset' || r.kind === 'playlist' || r.kind === 'timeline') as SourceRef[]
   return refs.length ? refs : [p.source]
 }
+/** a clip under the cursor that one dropped source replaces (Shift = insert / overwrite as before); not on locked layers */
+function replaceTarget(e: DragEvent, count: number): Clip | undefined {
+  if (e.shiftKey || count !== 1) return
+  const c = byId(tl.value?.clips ?? [], (e.target as HTMLElement | null)?.closest?.<HTMLElement>('[data-clip]')?.dataset.clip)
+  return c && !layerOf(c)?.locked ? c : undefined
+}
+const replaceHint = ref<{ x: number; row: number; w: number; name: string } | null>(null)
 function onDragOver(e: DragEvent) {
   const srcs = payloadSources()
   if (!srcs.length && !hasFiles(e)) return
   e.preventDefault()
   if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy'
+  const over = replaceTarget(e, srcs.length || (e.dataTransfer?.items.length ?? 0))
+  replaceHint.value = over ? { x: xOf(over.start), row: layerIndex.value.get(over.layerId) ?? 0, w: clipLength(over) * pps.value, name: srcs.length ? sourceName(pj.doc, srcs[0]) : 'the dropped file' } : null
+  if (over) return void (dropHint.value = null)
   const { t, row } = dropPos(e)
   const total = srcs.reduce((s, x) => s + (sourceDuration(pj.doc, x) || 10), 0) || 10
   dropHint.value = { x: xOf(t), row, w: total * pps.value, name: srcs.length ? srcs.map((s) => sourceName(pj.doc, s)).join(', ') : 'Upload files' }
 }
 async function onDrop(e: DragEvent) {
-  dropHint.value = null
+  dropHint.value = replaceHint.value = null
   if (!tl.value) return
   e.preventDefault()
   const { t, row } = dropPos(e)
   const p = readDrop(e)
   if (p?.type === 'source') {
     const refs = (p.refs ?? []).filter((r) => r.kind === 'asset' || r.kind === 'playlist' || r.kind === 'timeline') as SourceRef[]
-    return placeSources(refs.length ? refs : [p.source], t, row, e.shiftKey)
+    const srcs = refs.length ? refs : [p.source]
+    const over = replaceTarget(e, srcs.length)
+    return over ? replaceClip(over.id, srcs[0]) : placeSources(srcs, t, row, e.shiftKey)
   }
   if (!p && hasFiles(e) && getCommand('media.upload')) {
-    // ponytail: the media module owns upload; we place whatever assets it added by the time it returns
     const files = [...(e.dataTransfer?.files ?? [])]
+    const over = replaceTarget(e, files.length)
+    if (over) return runCommand('media.upload', null, { files, done: (ids: Id[]) => ids[0] && replaceClip(over.id, { kind: 'asset', id: ids[0] }) })
+    // ponytail: the media module owns upload; we place whatever assets it added by the time it returns
     const before = new Set(pj.doc.assets.map((a) => a.id))
     await runCommand('media.upload', null, { files, timelineId: tl.value.id, time: t })
     const added = pj.doc.assets.filter((a) => !before.has(a.id)).map((a): SourceRef => ({ kind: 'asset', id: a.id }))
     if (added.length) placeSources(added, t, row, false)
   }
 }
+/** false (with an error toast) if `s` inside the open timeline would contain itself */
+function nestable(s: SourceRef) {
+  const T = tl.value!
+  if (!wouldCycle(pj.doc, T.id, s)) return true
+  rt.toast({ kind: 'error', title: `Can't put ${sourceName(pj.doc, s)} inside ${T.name}`, body: s.id === T.id ? 'A timeline cannot contain itself.' : `${sourceName(pj.doc, s)} already contains ${T.name}, so this would loop forever.` })
+  return false
+}
+/** drop on a clip: the clip keeps its place and look, and plays `s` instead */
+function replaceClip(id: Id, s: SourceRef) {
+  const T = tl.value!, c = byId(T.clips, id)
+  if (!c || !nestable(s)) return
+  const from = c.name, to = sourceName(pj.doc, s)
+  pj.commit(`Replace ${from} with ${to}`, (d) => { replaceClipSource(byId(d.timelines, T.id)!, id, s, sourceName(d, s), maxOut(d, { ...c, source: s })) })
+  rt.select({ kind: 'clip', id })
+  rt.toast({ kind: 'success', title: `Replaced ${from} with ${to}`, action: { label: 'Undo', run: () => pj.undo() } })
+}
 function placeSources(srcs: SourceRef[], t: number, row: number, ripple: boolean) {
   const T = tl.value!
-  const ok = srcs.filter((s) => {
-    if (!wouldCycle(pj.doc, T.id, s)) return true
-    rt.toast({ kind: 'error', title: `Can't put ${sourceName(pj.doc, s)} inside ${T.name}`, body: s.id === T.id ? 'A timeline cannot contain itself.' : `${sourceName(pj.doc, s)} already contains ${T.name}, so this would loop forever.` })
-    return false
-  })
+  const ok = srcs.filter(nestable)
   if (!ok.length) return
   if (T.layers[row]?.locked) return void rt.toast({ kind: 'warning', title: `Layer ${T.layers[row].name} is locked`, body: 'Unlock it to add clips.' })
   const ids: Id[] = []
@@ -433,10 +463,10 @@ const cueColor = (c?: string) => c ?? 'var(--color-warning)'
             <div class="relative h-8 shrink-0 cursor-text" :style="{ width: trackW + 'px', ...minorBg }" title="Click or drag to move the playhead" @pointerdown="onRulerDown">
               <template v-for="t in ticks" :key="t">
                 <span class="pointer-events-none absolute bottom-0 h-2.5 w-px bg-fg-muted/60" :style="{ left: xOf(t) + 'px' }" />
-                <span class="pointer-events-none absolute top-1 text-sm text-fg-muted tabular" :style="{ left: xOf(t) + 'px' }">{{ fmtTick(t) }}</span>
+                <span data-testid="ruler-tick" class="pointer-events-none absolute top-1 text-sm text-fg-muted tabular" :style="{ left: xOf(t) + 'px' }">{{ fmtTick(t) }}</span>
               </template>
               <EntityMenu v-for="q in tl.cues" :key="q.id" :entity="{ kind: 'cue', id: q.id }">
-                <div :data-testid="`cue-${q.id}`" :data-cue="q.id" :title="`${q.name} · ${fmtTime(q.time, true)}${q.action && q.action !== 'none' ? ' · ' + q.action : ''} — drag to move`"
+                <div :data-testid="`cue-${q.id}`" :data-cue="q.id" :title="`${q.name} · ${tc(q.time)}${q.action && q.action !== 'none' ? ' · ' + q.action : ''} — drag to move`"
                   :class="['absolute bottom-0 z-[3] flex h-4 -translate-x-[1px] cursor-ew-resize items-center gap-1 rounded-r-xs pl-1 pr-1.5 text-sm font-strong text-black', rt.isSelected('cue', q.id) && 'outline outline-1 outline-white']"
                   :style="{ left: xOf(q.time) + 'px', background: cueColor(q.color) }" @dblclick.stop="seek(tl.id, q.time)">
                   <span class="max-w-24 truncate">{{ q.name }}</span>
@@ -455,7 +485,7 @@ const cueColor = (c?: string) => c ?? 'var(--color-warning)'
               <div class="flex h-16 items-center px-3 text-sm text-fg-muted/70">Drop media below the last layer to add a layer</div>
             </div>
             <div ref="tracks" class="relative shrink-0 touch-none" :style="{ width: trackW + 'px', height: bodyH + 'px', ...gridBg }"
-              @pointerdown="onTracksDown" @dblclick="onDblClick" @dragover="onDragOver" @dragleave="dropHint = null" @drop="onDrop">
+              @pointerdown="onTracksDown" @dblclick="onDblClick" @dragover="onDragOver" @dragleave="dropHint = replaceHint = null" @drop="onDrop">
               <div v-for="(l, i) in tl.layers" :key="l.id" :class="['pointer-events-none absolute inset-x-0 border-b border-muted', !l.visible && 'bg-black/20', l.locked && 'bg-[repeating-linear-gradient(135deg,transparent_0_6px,var(--color-grid)_6px_8px)]']" :style="{ top: i * ROW + 'px', height: ROW + 'px' }" />
               <div v-for="q in tl.cues" :key="q.id" :data-cue-line="q.id" class="pointer-events-none absolute inset-y-0 w-px opacity-60" :style="{ left: xOf(q.time) + 'px', background: cueColor(q.color) }" />
               <TimelineClip v-for="c in tl.clips" :key="c.id" :clip="c" :pps="pps" :top="(layerIndex.get(c.layerId) ?? 0) * ROW" :look="look(c)"
@@ -464,6 +494,10 @@ const cueColor = (c?: string) => c ?? 'var(--color-warning)'
               <div v-if="dropHint" class="pointer-events-none absolute z-[6] flex h-12 items-center rounded-sm border-2 border-dashed border-accent bg-accent-subtle px-2 text-md text-accent"
                 :style="{ left: dropHint.x + 'px', top: dropHint.row * ROW + 8 + 'px', width: Math.max(60, dropHint.w) + 'px' }">
                 <span class="truncate">{{ dropHint.row >= tl.layers.length ? 'New layer · ' : '' }}{{ dropHint.name }}</span>
+              </div>
+              <div v-if="replaceHint" data-testid="clip-replace-hint" class="pointer-events-none absolute z-[6] flex h-12 items-center rounded-sm bg-accent/30 px-2 text-md font-strong text-white outline outline-2 outline-accent"
+                :style="{ left: replaceHint.x + 'px', top: replaceHint.row * ROW + 8 + 'px', width: Math.max(60, replaceHint.w) + 'px' }">
+                <span class="truncate">Replace with {{ replaceHint.name }}</span>
               </div>
               <div v-if="marquee" class="pointer-events-none absolute z-[6] border border-accent bg-accent-subtle" :style="{ left: marquee.x + 'px', top: marquee.y + 'px', width: marquee.w + 'px', height: marquee.h + 'px' }" />
               <div ref="guide" class="pointer-events-none absolute inset-y-0 left-0 z-[7] hidden w-px bg-warning" />

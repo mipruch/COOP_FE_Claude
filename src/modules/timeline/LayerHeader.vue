@@ -46,8 +46,8 @@ function set<K extends 'visible' | 'locked' | 'opacity'>(key: K, v: Layer[K], co
     <div :data-testid="`layer-${layer.id}`" :data-layer="layer.id"
       :class="['group/layer relative flex h-16 flex-col justify-center gap-1.5 border-b border-muted pl-3 pr-2', selected ? 'bg-accent-subtle' : 'hover:bg-hover']"
       @click="rt.select(ref_, $event.shiftKey ? 'add' : $event.metaKey || $event.ctrlKey ? 'toggle' : 'replace')">
-      <div class="flex h-4 items-center gap-2" draggable="true" title="Drag to reorder layers"
-        @dragstart="startDrag($event, { type: 'entities', refs: [ref_] }, layer.name)">
+      <div class="flex h-4 items-center gap-2" draggable="true" title="Drag to reorder layers, or onto a region to show the layer there"
+        @dragstart="startDrag($event, { type: 'entities', refs: [{ ...ref_, parentId: tlId }] }, layer.name)">
         <GripVertical :size="10" class="-ml-2.5 -mr-1.5 shrink-0 cursor-grab text-fg-muted opacity-0 group-hover/layer:opacity-100" />
         <span class="size-2 shrink-0 rounded-xs" :style="{ background: layer.color }" />
         <span class="text-md text-fg-muted tabular">{{ index + 1 }}</span>

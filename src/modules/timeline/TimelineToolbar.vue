@@ -5,7 +5,7 @@
 import { computed } from 'vue'
 import { ChevronRight, Flag, Magnet, Maximize2, Pause, Play, Repeat, Rows3, SkipBack, StepBack, StepForward } from 'lucide-vue-next'
 import type { Timeline } from '@/core/model'
-import { byId, fmtTime } from '@/core/resolve'
+import { byId, fmtTC } from '@/core/resolve'
 import { runCommand, shortcutLabel } from '@/core/commands'
 import { useProject } from '@/core/store/project'
 import { useRuntime } from '@/core/store/runtime'
@@ -13,7 +13,7 @@ import IconButton from '@/ui/IconButton.vue'
 import Button from '@/ui/Button.vue'
 import InlineName from '@/ui/InlineName.vue'
 import SliderField from '@/ui/SliderField.vue'
-import { cueAfter } from './ops'
+import { cueAfter, fpsOf } from './ops'
 import { MAX_PPS, MIN_PPS, playKey, setZoom, ui } from './state'
 
 const p = defineProps<{ tl: Timeline }>()
@@ -49,11 +49,11 @@ const tip = (t: string, k: string | string[]) => `${t} (${shortcutLabel(k)})`
     </div>
     <div class="flex flex-col gap-0.5">
       <span class="text-sm text-fg-muted">Current time</span>
-      <span class="text-lg tabular" data-testid="timeline-timecode">{{ fmtTime(st.time, true) }}</span>
+      <span class="text-lg tabular" data-testid="timeline-timecode">{{ fmtTC(st.time, fpsOf(tl)) }}</span>
     </div>
     <div class="flex flex-col gap-0.5">
       <span class="text-sm text-fg-muted whitespace-nowrap">Next Cue Time In</span>
-      <span class="text-lg tabular" :title="nextCue?.name">{{ nextCue ? fmtTime(nextCue.time - st.time) : '—' }}</span>
+      <span class="text-lg tabular" :title="nextCue?.name">{{ nextCue ? fmtTC(nextCue.time - st.time, fpsOf(tl)) : '—' }}</span>
     </div>
     <div class="ml-2 flex items-center gap-1.5">
       <Button data-testid="timeline-add-cue" :title="tip('Add a cue at the playhead', 'm')" @click="runCommand('timeline.addCue', { kind: 'timeline', id: tl.id })"><Flag :size="12" />Cue</Button>

@@ -1,16 +1,18 @@
 // Pure timeline edits with NLE "overwrite" semantics: whatever lands on a layer trims the clip
 // underneath. They mutate the timeline they get (call them inside `pj.commit`). No Vue / DOM,
 // so they run under `bun test` (tests/unit/timeline.test.ts).
-import type { Clip, Cue, Id, Timeline } from '@/core/model'
+import type { Clip, Cue, Id, SourceRef, Timeline } from '@/core/model'
 import { uid } from '@/core/model'
 import { clipEnd, clipLength } from '@/core/resolve'
 
+/** fallback frame rate (timelines carry their own `fps`) */
 export const FPS = 25
 export const FRAME = 1 / FPS
 const EPS = 1e-6
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v))
 const clone = <T>(x: T): T => JSON.parse(JSON.stringify(x)) // works on reactive proxies too
-export const roundFrame = (t: number) => Math.round(t * FPS) / FPS
+export const fpsOf = (tl?: Pick<Timeline, 'fps'>) => tl?.fps || FPS
+export const roundFrame = (t: number, fps = FPS) => Math.round(t * fps) / fps
 
 /** smallest delta that moves one of `values` onto one of `targets` within `threshold`, or null */
 export function snap(values: number[], targets: number[], threshold: number): number | null {
@@ -66,14 +68,27 @@ export function moveClips(tl: Timeline, ids: Id[], dt: number, dLayer = 0) {
  * Trim one edge by dt seconds of timeline time. The in-point can't go below 0 of the source;
  * the out-point can't pass `maxOut` (source duration for once-mode clips, Infinity for loops / stills).
  */
-export function trimClip(c: Clip, edge: 'in' | 'out', dt: number, maxOut = Infinity) {
-  if (edge === 'in') setStartEdge(c, clamp(c.start + dt, Math.max(0, c.start - c.in / c.speed), clipEnd(c) - FRAME))
-  else setEndEdge(c, clamp(clipEnd(c) + dt, c.start + FRAME, c.start + (maxOut - c.in) / c.speed))
+export function trimClip(c: Clip, edge: 'in' | 'out', dt: number, maxOut = Infinity, fps = FPS) {
+  if (edge === 'in') setStartEdge(c, clamp(c.start + dt, Math.max(0, c.start - c.in / c.speed), clipEnd(c) - 1 / fps))
+  else setEndEdge(c, clamp(clipEnd(c) + dt, c.start + 1 / fps, c.start + (maxOut - c.in) / c.speed))
 }
 
 /** move an edge to timeline time t (Q / W) */
-export const trimTo = (c: Clip, edge: 'in' | 'out', t: number, maxOut = Infinity) =>
-  trimClip(c, edge, t - (edge === 'in' ? c.start : clipEnd(c)), maxOut)
+export const trimTo = (c: Clip, edge: 'in' | 'out', t: number, maxOut = Infinity, fps = FPS) =>
+  trimClip(c, edge, t - (edge === 'in' ? c.start : clipEnd(c)), maxOut, fps)
+
+/**
+ * put another source into clip `id` (drop an asset on a clip): start, layer, speed, mode, transform and
+ * compositing stay; it plays the new source from its start for the old length, shortened to `maxOut`
+ * (the new source's length for once-mode media, Infinity for loops and stills). Never grows, so no overlap.
+ */
+export function replaceClipSource(tl: Timeline, id: Id, source: SourceRef, name: string, maxOut = Infinity): Clip | undefined {
+  const c = tl.clips.find((x) => x.id === id)
+  if (!c) return
+  const len = c.out - c.in // source seconds: the old timeline length × speed
+  Object.assign(c, { source: { ...source }, name, in: 0, out: Math.min(len, maxOut) })
+  return c
+}
 
 /** split clip `id` at timeline time t; returns the id of the right half */
 export function splitClip(tl: Timeline, id: Id, t: number, newId = uid('c')): Id | null {
@@ -144,8 +159,9 @@ export const cueBefore = (tl: Timeline, t: number): Cue | undefined =>
 export const cuesCrossed = (tl: Timeline, prev: number, now: number): Cue[] =>
   now > prev && now - prev < 1 ? tl.cues.filter((q) => q.time > prev && q.time <= now) : []
 
-/** ruler: seconds between labelled ticks so labels are at least `minPx` apart */
-export function tickStep(pps: number, minPx = 90): number {
-  const steps = [1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 1800, 3600]
+/** ruler: seconds between labelled ticks so labels are at least `minPx` apart; below 1 s, whole frames that divide a second */
+export function tickStep(pps: number, minPx = 90, fps = FPS): number {
+  const frames = Array.from({ length: fps - 1 }, (_, i) => i + 1).filter((k) => fps % k === 0).map((k) => k / fps)
+  const steps = [...frames, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 1800, 3600]
   return steps.find((s) => s * pps >= minPx) ?? 3600
 }

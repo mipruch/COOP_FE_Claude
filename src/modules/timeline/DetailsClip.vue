@@ -4,7 +4,7 @@ import { computed } from 'vue'
 import { ArrowLeftRight, ArrowRight, ArrowRightToLine, FolderSearch, Repeat, RotateCcw } from 'lucide-vue-next'
 import type { BlendMode, Clip, PlaybackMode, Vec3 } from '@/core/model'
 import { identity } from '@/core/model'
-import { byId, clipEnd, clipLength, fmtTime, sourceDuration } from '@/core/resolve'
+import { byId, clipEnd, clipLength, fmtTC, sourceDuration } from '@/core/resolve'
 import { sourceName } from '@/core/entities'
 import { assetUrl } from '@/core/media'
 import { thumbFor } from '@/core/thumbs'
@@ -15,13 +15,14 @@ import SectionTitle from '@/ui/SectionTitle.vue'
 import PropertyRow from '@/ui/PropertyRow.vue'
 import TextField from '@/ui/TextField.vue'
 import NumberField from '@/ui/NumberField.vue'
+import TimecodeField from '@/ui/TimecodeField.vue'
 import Segment from '@/ui/Segment.vue'
 import SliderField from '@/ui/SliderField.vue'
 import Select from '@/ui/Select.vue'
 import Button from '@/ui/Button.vue'
 import Thumb from '@/ui/Thumb.vue'
 import EmptyState from '@/ui/EmptyState.vue'
-import { FRAME, resolveOverlap } from './ops'
+import { fpsOf, resolveOverlap } from './ops'
 import { isMissing, maxOut, timelineOfClip } from './state'
 
 const p = defineProps<{ entityId?: string }>()
@@ -33,6 +34,7 @@ const asset = computed(() => (clip.value?.source.kind === 'asset' ? byId(pj.doc.
 const missing = computed(() => !!clip.value && isMissing(pj.doc, clip.value.source))
 const thumb = computed(() => (asset.value && asset.value.kind !== 'audio' ? thumbFor(assetUrl(asset.value)) : undefined))
 const srcDur = computed(() => (clip.value ? sourceDuration(pj.doc, clip.value.source) : 0))
+const fps = computed(() => fpsOf(tl.value))
 const limit = computed(() => (clip.value ? maxOut(pj.doc, clip.value) : Infinity))
 
 /** edit this clip; `coalesce` merges a scrub into one undo step; `overlap` trims neighbours afterwards */
@@ -51,10 +53,10 @@ const num = (label: string, field: string, fn: (c: Clip, v: number) => void) => 
   onCommit: () => set(label, () => {}, field, true),
 })
 const fields = {
-  in: num('Set in-point', 'in', (c, v) => { c.in = Math.max(0, Math.min(v, c.out - FRAME * c.speed)) }),
-  out: num('Set out-point', 'out', (c, v) => { c.out = Math.max(c.in + FRAME * c.speed, Math.min(v, limit.value)) }),
+  in: num('Set in-point', 'in', (c, v) => { c.in = Math.max(0, Math.min(v, c.out - c.speed / fps.value)) }),
+  out: num('Set out-point', 'out', (c, v) => { c.out = Math.max(c.in + c.speed / fps.value, Math.min(v, limit.value)) }),
   start: num('Move', 'start', (c, v) => { c.start = Math.max(0, v) }),
-  dur: num('Set duration', 'dur', (c, v) => { c.out = Math.max(c.in + FRAME * c.speed, Math.min(c.in + v * c.speed, limit.value)) }),
+  dur: num('Set duration', 'dur', (c, v) => { c.out = Math.max(c.in + c.speed / fps.value, Math.min(c.in + v * c.speed, limit.value)) }),
   speed: num('Set speed', 'speed', (c, v) => { c.speed = Math.max(0.05, v) }),
 }
 function vec(key: 'pos' | 'rot' | 'scale', axis: keyof Vec3, v: number) {
@@ -76,7 +78,7 @@ const thumbKind = computed(() => (missing.value ? 'missing' : clip.value?.source
   <div v-if="clip && tl" class="flex flex-col gap-1.5 px-2 pb-4 pt-2" data-testid="details-clip">
     <div><TypeTag kind="clip" /></div>
     <div class="text-lg font-strong truncate">{{ clip.name }}</div>
-    <div class="text-sm text-fg-muted tabular">Layer {{ layerNo }} · {{ fmtTime(clip.start) }} → {{ fmtTime(clipEnd(clip)) }}</div>
+    <div class="text-sm text-fg-muted tabular">Layer {{ layerNo }} · {{ fmtTC(clip.start, fps) }} → {{ fmtTC(clipEnd(clip), fps) }}</div>
     <div class="mt-1 aspect-video w-full overflow-hidden rounded-sm bg-surface">
       <img v-if="thumb" :src="thumb" class="size-full object-cover" alt="" draggable="false" />
       <div v-else class="flex size-full items-center justify-center"><Thumb :kind="thumbKind" :w="64" :h="36" /></div>
@@ -98,11 +100,11 @@ const thumbKind = computed(() => (missing.value ? 'missing' : clip.value?.source
       <div class="absolute inset-y-0 bg-accent" :style="{ left: bar.a * 100 + '%', width: (bar.b - bar.a) * 100 + '%' }" />
     </div>
     <div class="flex gap-3 text-sm text-fg-muted">
-      <span class="flex items-center gap-1"><span class="size-2 rounded-xs bg-muted" />File {{ srcDur ? fmtTime(srcDur) : '—' }}</span>
-      <span class="flex items-center gap-1"><span class="size-2 rounded-xs bg-accent" />Clip {{ fmtTime(clipLength(clip), true) }}</span>
+      <span class="flex items-center gap-1"><span class="size-2 rounded-xs bg-muted" />File {{ srcDur ? fmtTC(srcDur, fps) : '—' }}</span>
+      <span class="flex items-center gap-1"><span class="size-2 rounded-xs bg-accent" />Clip {{ fmtTC(clipLength(clip), fps) }}</span>
     </div>
-    <div class="flex gap-1.5"><NumberField label="In" unit="s" :step="0.04" :model-value="clip.in" v-bind="fields.in" /><NumberField label="Out" unit="s" :step="0.04" :model-value="clip.out" v-bind="fields.out" /></div>
-    <div class="flex gap-1.5"><NumberField label="Start" unit="s" :step="0.04" :model-value="clip.start" v-bind="fields.start" /><NumberField label="Duration" unit="s" :step="0.04" :model-value="clipLength(clip)" v-bind="fields.dur" /></div>
+    <div class="flex gap-1.5"><TimecodeField label="In" testid="clip-in" :fps="fps" :model-value="clip.in" v-bind="fields.in" /><TimecodeField label="Out" testid="clip-out" :fps="fps" :model-value="clip.out" v-bind="fields.out" /></div>
+    <div class="flex gap-1.5"><TimecodeField label="Start" testid="clip-start" :fps="fps" :model-value="clip.start" v-bind="fields.start" /><TimecodeField label="Duration" testid="clip-duration" :fps="fps" :model-value="clipLength(clip)" v-bind="fields.dur" /></div>
     <div class="flex gap-1.5"><NumberField label="Speed" unit="×" :step="0.01" :min="0.05" :model-value="clip.speed" v-bind="fields.speed" /><div class="flex-1" /></div>
     <span class="text-sm text-fg-muted">Playback Mode</span>
     <Segment v-model="mode" stretch :options="[{ value: 'once', label: 'Once & Hold', icon: ArrowRightToLine, testid: 'clip-mode-once' }, { value: 'pingpong', label: 'Ping-Pong', icon: ArrowLeftRight, testid: 'clip-mode-pingpong' }, { value: 'loop', label: 'Loop', icon: Repeat, testid: 'clip-mode-loop' }]" />

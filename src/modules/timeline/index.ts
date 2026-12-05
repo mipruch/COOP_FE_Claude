@@ -15,7 +15,7 @@ import { useRuntime } from '@/core/store/runtime'
 import { targets } from '@/shell/coreCommands'
 import { ensurePanel, reveal } from '@/shell/dock'
 import {
-  cueAfter, cueBefore, cuesCrossed, FRAME, moveClips, resolveOverlap, pasteClips, rippleDelete, roundFrame, splitClip, trimTo,
+  cueAfter, cueBefore, cuesCrossed, fpsOf, moveClips, resolveOverlap, pasteClips, rippleDelete, roundFrame, splitClip, trimTo,
 } from './ops'
 import { clipboard, maxOut, openTimeline, playKey, setZoom, timelineOfClip, timelineOfCue, timelineOfLayer, ui } from './state'
 
@@ -25,7 +25,7 @@ const LAYER_COLORS = ['#548AFF', '#A178FF', '#2EC4A6', '#FFE054', '#FF6FB0', '#F
 export function playhead(tlId: Id) { return useRuntime().playState(playKey(tlId)) }
 export function seek(tlId: Id, t: number) {
   const tl = byId(useProject().doc.timelines, tlId)
-  playhead(tlId).time = Math.max(0, Math.min(roundFrame(t), tl ? timelineLength(tl) : t))
+  playhead(tlId).time = Math.max(0, Math.min(roundFrame(t, fpsOf(tl)), tl ? timelineLength(tl) : t))
 }
 
 /** route a layer and tell the user what lost its feed (one owner per region, ch. 6.2) */
@@ -96,10 +96,12 @@ export function register() {
   const open = () => openTimeline(pj.doc)
   const ph = () => { const tl = open(); return tl ? playhead(tl.id) : null }
 
-  function step(sec: number) {
+  /** ← → steps one frame of the timeline's fps; `big` = 1 s */
+  function step(dir: 1 | -1, big = false) {
     return (ctx: CommandCtx) => {
       const tl = open()
       if (!tl) return
+      const sec = dir * (big ? 1 : 1 / fpsOf(tl))
       const cs = selClips(ctx, tl)
       if (cs.length) edit(`Nudge ${label(cs)}`, tl.id, (t) => moveClips(t, cs.map((c) => c.id), sec), 'timeline-nudge')
       else seek(tl.id, playhead(tl.id).time + sec)
@@ -113,11 +115,13 @@ export function register() {
   }
   function addCue(tl: Timeline, t: number) {
     const id = uid('q')
-    edit('Add cue', tl.id, (d) => { d.cues.push({ id, name: `Cue ${d.cues.length + 1}`, time: roundFrame(t) }) })
+    edit('Add cue', tl.id, (d) => { d.cues.push({ id, name: `Cue ${d.cues.length + 1}`, time: roundFrame(t, fpsOf(d)) }) })
     rt.select({ kind: 'cue', id })
   }
 
   registerSelectAll('timeline', () => open()?.clips.map((x): EntityRef => ({ kind: 'clip', id: x.id })) ?? [])
+  registerSelectAll('timelines', () => [
+    ...pj.doc.timelines.map((x): EntityRef => ({ kind: 'timeline', id: x.id })), ...pj.doc.playlists.map((x): EntityRef => ({ kind: 'playlist', id: x.id }))])
 
   defineCommands([
     // ---- transport ----
@@ -134,10 +138,10 @@ export function register() {
     { id: 'timeline.shuttleFwd', title: 'Play forwards (L)', group: 'Playback', icon: FastForward, shortcut: 'l', scope: 'timeline', run: () => shuttle(1) },
     { id: 'timeline.loop', title: (c) => ((tlFor(c)?.loop ? 'Turn off loop' : 'Loop timeline')), group: 'Playback', icon: Repeat, contexts: ['timeline'], menuSection: 2,
       run: (c) => { const tl = tlFor(c); if (tl) edit(tl.loop ? `Loop off – ${tl.name}` : `Loop ${tl.name}`, tl.id, (t) => { t.loop = !t.loop }) } },
-    { id: 'timeline.left', title: 'Nudge left / previous frame', group: 'Edit', shortcut: 'arrowleft', scope: 'timeline', hidden: true, run: step(-FRAME) },
-    { id: 'timeline.right', title: 'Nudge right / next frame', group: 'Edit', shortcut: 'arrowright', scope: 'timeline', hidden: true, run: step(FRAME) },
-    { id: 'timeline.leftBig', title: 'Nudge left 1 s', group: 'Edit', shortcut: 'shift+arrowleft', scope: 'timeline', hidden: true, run: step(-1) },
-    { id: 'timeline.rightBig', title: 'Nudge right 1 s', group: 'Edit', shortcut: 'shift+arrowright', scope: 'timeline', hidden: true, run: step(1) },
+    { id: 'timeline.left', title: 'Nudge left / previous frame', group: 'Edit', shortcut: 'arrowleft', scope: 'timeline', hidden: true, run: step(-1) },
+    { id: 'timeline.right', title: 'Nudge right / next frame', group: 'Edit', shortcut: 'arrowright', scope: 'timeline', hidden: true, run: step(1) },
+    { id: 'timeline.leftBig', title: 'Nudge left 1 s', group: 'Edit', shortcut: 'shift+arrowleft', scope: 'timeline', hidden: true, run: step(-1, true) },
+    { id: 'timeline.rightBig', title: 'Nudge right 1 s', group: 'Edit', shortcut: 'shift+arrowright', scope: 'timeline', hidden: true, run: step(1, true) },
 
     // ---- view ----
     { id: 'timeline.zoomIn', title: 'Zoom in timeline', group: 'View', icon: ZoomIn, shortcut: 'mod+plus', scope: 'timeline', run: () => { setZoom((ui.pps || 4) * 1.5) } },
@@ -185,13 +189,13 @@ export function register() {
       run: (c) => {
         const tl = open(); if (!tl) return
         const t = playhead(tl.id).time, cs = selClips(c, tl).filter((x) => t > x.start && t < clipEnd(x))
-        if (cs.length) edit(`Trim ${label(cs)}`, tl.id, (d) => { for (const x of cs) { const y = byId(d.clips, x.id); if (y) trimTo(y, 'in', t, maxOut(pj.doc, y)) } })
+        if (cs.length) edit(`Trim ${label(cs)}`, tl.id, (d) => { for (const x of cs) { const y = byId(d.clips, x.id); if (y) trimTo(y, 'in', t, maxOut(pj.doc, y), fpsOf(d)) } })
       } },
     { id: 'timeline.trimEnd', title: 'Trim clip end to playhead', group: 'Edit', shortcut: 'w', scope: 'timeline', hidden: true,
       run: (c) => {
         const tl = open(); if (!tl) return
         const t = playhead(tl.id).time, cs = selClips(c, tl).filter((x) => t > x.start && t < clipEnd(x))
-        if (cs.length) edit(`Trim ${label(cs)}`, tl.id, (d) => { for (const x of cs) { const y = byId(d.clips, x.id); if (y) trimTo(y, 'out', t, maxOut(pj.doc, y)) } })
+        if (cs.length) edit(`Trim ${label(cs)}`, tl.id, (d) => { for (const x of cs) { const y = byId(d.clips, x.id); if (y) trimTo(y, 'out', t, maxOut(pj.doc, y), fpsOf(d)) } })
       } },
     { id: 'timeline.copy', title: 'Copy clips', group: 'Edit', icon: Copy, shortcut: 'mod+c', scope: 'timeline', hidden: true,
       run: (c) => { const cs = selClips(c, open()); if (cs.length) { clipboard.clips = JSON.parse(JSON.stringify(cs)); rt.toast({ kind: 'info', title: `Copied ${label(cs)}`, timeout: 1500 }) } } },

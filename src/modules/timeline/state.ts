@@ -18,7 +18,7 @@ export const ui = reactive({
   viewW: 1000,
 })
 export const MIN_PPS = 0.5
-export const MAX_PPS = 400
+export const MAX_PPS = 1000 // close enough to label single frames
 export const setZoom = (pps: number) => (ui.pps = Math.min(MAX_PPS, Math.max(MIN_PPS, pps)))
 
 // ponytail: one in-memory clipboard for clips; no OS clipboard integration.

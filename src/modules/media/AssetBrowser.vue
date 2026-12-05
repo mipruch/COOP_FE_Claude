@@ -5,17 +5,18 @@ const collapsed = reactive(new Map<string, boolean>())
 </script>
 <script setup lang="ts">
 // Asset Browser (Figma 78:1370) – UC1 upload, UC2 search & pick. Folder tree, type filter,
-// distribution badges, drag to timeline/playlist/regions, drop OS files to upload.
+// distribution badges, drag to timeline/playlist/regions, drop OS files to upload. Playlists live in the
+// Timelines & Playlists browser only.
 import { computed, nextTick, ref, watch } from 'vue'
-import { FolderPlus, Upload, ChevronsDownUp, ChevronsUpDown, FileUp } from 'lucide-vue-next'
-import type { Asset, EntityRef, Folder, Id, Playlist } from '@/core/model'
-import { fmtBytes, fmtTime, currentVersion, sourceDuration } from '@/core/resolve'
+import { FolderPlus, Upload, ChevronsDownUp, ChevronsUpDown, FileUp, Trash2 } from 'lucide-vue-next'
+import type { Asset, EntityRef, Folder, Id } from '@/core/model'
+import { fmtBytes, currentVersion } from '@/core/resolve'
 import { assetUrl, versionUrl } from '@/core/media'
 import { dragging, hasFiles, readDrop, startDrag } from '@/core/dnd'
-import { runCommand } from '@/core/commands'
+import { registerSelectAll, runCommand, shortcutLabel } from '@/core/commands'
 import { useProject } from '@/core/store/project'
 import { useRuntime } from '@/core/store/runtime'
-import { ensurePanel, reveal } from '@/shell/dock'
+import { ensurePanel } from '@/shell/dock'
 import Pane from '@/ui/Pane.vue'
 import SearchField from '@/ui/SearchField.vue'
 import Button from '@/ui/Button.vue'
@@ -36,19 +37,17 @@ import { ACCEPT } from './ingest'
 const pj = useProject()
 const rt = useRuntime()
 const q = ref('')
-type T = 'all' | 'video' | 'audio' | 'image' | 'playlist'
+type T = 'all' | 'video' | 'audio' | 'image'
 const type = ref<T>('all')
-const PL = '__playlists'
 
 const folders = computed(() => pj.doc.folders.filter((f) => f.scope === 'assets'))
 for (const f of pj.doc.folders) if (!collapsed.has(f.id)) collapsed.set(f.id, !!f.collapsed)
 const isOpen = (id: Id) => !!q.value || !collapsed.get(id)
 function toggle(id: Id) { collapsed.set(id, !collapsed.get(id)) }
-function setAll(v: boolean) { for (const f of folders.value) collapsed.set(f.id, v); collapsed.set(PL, v) }
+function setAll(v: boolean) { for (const f of folders.value) collapsed.set(f.id, v) }
 
 const match = (name: string) => name.toLowerCase().includes(q.value.trim().toLowerCase())
 const assets = computed(() => pj.doc.assets.filter((a) => (type.value === 'all' || type.value === a.kind) && match(a.name)))
-const playlists = computed(() => (type.value === 'all' || type.value === 'playlist' ? pj.doc.playlists.filter((p) => match(p.name)) : []))
 const jobs = computed(() => rt.transcode.filter((j) => !j.assetId && j.pending && (j.state === 'running' || j.state === 'queued')
   && (type.value === 'all' || type.value === j.pending.kind) && match(j.pending.name)))
 const folderIds = computed(() => new Set(folders.value.map((f) => f.id)))
@@ -60,8 +59,9 @@ const groups = computed(() => folders.value.map((f) => ({
 })).filter((g) => !q.value && type.value === 'all' || g.assets.length || g.jobs.length))
 const loose = computed(() => assets.value.filter((a) => !a.folderId || !folderIds.value.has(a.folderId)))
 const looseJobs = computed(() => jobs.value.filter((j) => !j.pending!.folderId || !folderIds.value.has(j.pending!.folderId)))
-/** visible asset order, for Shift-click ranges */
-const order = computed(() => [...groups.value.flatMap((g) => (isOpen(g.folder.id) ? g.assets : [])), ...loose.value].map((a) => a.id))
+/** visible assets in display order, for Shift-click ranges and select all */
+const order = computed(() => [...groups.value.flatMap((g) => (isOpen(g.folder.id) ? g.assets : [])), ...loose.value].map((a): EntityRef => ({ kind: 'asset', id: a.id })))
+registerSelectAll('assets', () => order.value)
 
 const counts = computed(() => {
   return [
@@ -69,7 +69,6 @@ const counts = computed(() => {
     { value: 'video' as T, label: 'Video' },
     { value: 'audio' as T, label: 'Audio' },
     { value: 'image' as T, label: 'Image' },
-    { value: 'playlist' as T, label: 'Playlists' },
   ]
 })
 
@@ -82,28 +81,16 @@ const missingIn = (f: Folder) => pj.doc.assets.filter((a) => a.folderId === f.id
 const size = (a: Asset) => fmtBytes(currentVersion(a)?.sizeBytes ?? 0)
 
 // ----- selection -----
-let anchor: Id | null = null
-function click(e: MouseEvent, ref: EntityRef) {
-  if (e.shiftKey && anchor && ref.kind === 'asset') {
-    const ids = order.value
-    const [i, j] = [ids.indexOf(anchor), ids.indexOf(ref.id)].sort((x, y) => x - y)
-    if (i >= 0) {
-      rt.select(null)
-      for (const id of ids.slice(i, j + 1)) if (id !== ref.id) rt.select({ kind: 'asset', id }, 'add')
-      rt.select(ref, 'add')
-      return
-    }
-  }
-  rt.select(ref, e.metaKey || e.ctrlKey ? 'toggle' : e.shiftKey ? 'add' : 'replace')
-  anchor = ref.id
-}
+const click = (e: MouseEvent, ref: EntityRef) => rt.clickSelect(ref, e, order.value)
+/** what the footer's Delete removes: the selected assets, else the selected folders */
+const toDelete = computed(() => rt.selection.filter((s) => s.kind === 'asset').at(-1) ?? rt.selection.filter((s) => s.kind === 'folder').at(-1))
+const tip = (t: string, k: string) => `${t} (${shortcutLabel(k)})`
 
 // ----- drag & drop -----
 function dragAsset(e: DragEvent, a: Asset) {
   const refs = rt.isSelected('asset', a.id) ? rt.selection.filter((s) => s.kind === 'asset') : [{ kind: 'asset' as const, id: a.id }]
   startDrag(e, { type: 'source', source: { kind: 'asset', id: a.id }, refs }, a.name)
 }
-function dragPlaylist(e: DragEvent, p: Playlist) { startDrag(e, { type: 'source', source: { kind: 'playlist', id: p.id }, refs: [{ kind: 'playlist', id: p.id }] }, p.name) }
 /** asset ids carried by the drag in progress */
 const draggedAssets = (): Id[] => {
   const d = dragging.value
@@ -160,7 +147,6 @@ watch(() => rt.revealTick, async () => {
   flash.value = p.id
   setTimeout(() => (flash.value = null), 1200)
 })
-function openPlaylist(id: Id) { rt.openPlaylist = id; reveal({ kind: 'playlist', id }, { panel: 'playlist', workspace: 'playlist' }) }
 const thumbUrl = (a: Asset) => assetUrl(a)
 </script>
 
@@ -168,9 +154,6 @@ const thumbUrl = (a: Asset) => assetUrl(a)
   <Pane padded data-testid="assets-pane" class="relative" @dragover="onOver($event, '')" @dragleave="onLeave" @drop="onDrop($event, '')">
     <template #toolbar>
       <SearchField v-model="q" placeholder="Search assets…" data-testid="asset-search" />
-      <Button data-testid="asset-upload" title="Upload video, audio or image files (⌘U)" @click="runCommand('media.upload', rt.primary)"><Upload :size="12" />Upload</Button>
-      <IconButton title="New folder (⇧⌘F)" bordered @click="runCommand('folder.new', null)"><FolderPlus :size="12" /></IconButton>
-      <input ref="fileInput" type="file" multiple :accept="ACCEPT" class="hidden" data-testid="asset-file-input" @change="onPicked" />
     </template>
 
     <FilterChips v-model="type" :options="counts" class="mb-2" />
@@ -213,24 +196,6 @@ const thumbUrl = (a: Asset) => assetUrl(a)
         </div>
       </div>
 
-      <!-- playlists (Figma shows them in the library as playable sources) -->
-      <div v-if="playlists.length">
-        <FolderHeader name="Playlists" :open="isOpen(PL)" :count="`${pj.doc.playlists.length} playlist${pj.doc.playlists.length === 1 ? '' : 's'}`" @toggle="toggle(PL)" />
-        <div v-if="isOpen(PL)" class="flex flex-col gap-0.5 pl-4 pt-0.5">
-          <EntityMenu v-for="p in playlists" :key="p.id" :entity="{ kind: 'playlist', id: p.id }">
-            <ListRow :data-testid="`playlist-row-${p.id}`" :selected="rt.isSelected('playlist', p.id)" draggable="true" title="Double-click to open in the playlist editor"
-              @click="click($event, { kind: 'playlist', id: p.id })" @dblclick="openPlaylist(p.id)" @dragstart="dragPlaylist($event, p)">
-              <Thumb kind="playlist" class="bg-node-playlist-subtle" />
-              <div class="min-w-0 flex-1">
-                <div class="flex text-md font-strong"><InlineName :entity="{ kind: 'playlist', id: p.id }" :name="p.name" /></div>
-                <div class="text-sm text-fg-muted mt-0.5">{{ p.items.length }} item{{ p.items.length === 1 ? '' : 's' }}</div>
-              </div>
-              <span class="text-sm text-fg-muted tabular">{{ fmtTime(sourceDuration(pj.doc, { kind: 'playlist', id: p.id })) }}</span>
-            </ListRow>
-          </EntityMenu>
-        </div>
-      </div>
-
       <!-- assets outside folders -->
       <EntityMenu v-for="a in loose" :key="a.id" :entity="{ kind: 'asset', id: a.id }">
         <ListRow :data-testid="`asset-row-${a.id}`" :selected="rt.isSelected('asset', a.id) || flash === a.id" draggable="true"
@@ -256,7 +221,7 @@ const thumbUrl = (a: Asset) => assetUrl(a)
     <EmptyState v-if="!pj.doc.assets.length && !jobs.length" title="No media yet" hint="Drop video, audio or image files here, or click Upload.">
       <template #icon><FileUp :size="20" class="text-fg-muted mb-1" /></template>
     </EmptyState>
-    <EmptyState v-else-if="q && !assets.length && !playlists.length && !jobs.length" :title="`Nothing matches “${q}”`" hint="Check the spelling or clear the search.">
+    <EmptyState v-else-if="q && !assets.length && !jobs.length" :title="`Nothing matches “${q}”`" hint="Check the spelling or clear the search.">
       <Button class="mt-2" @click="q = ''">Clear search</Button>
     </EmptyState>
 
@@ -268,9 +233,13 @@ const thumbUrl = (a: Asset) => assetUrl(a)
     </div>
 
     <template #footer>
-      <IconButton title="Collapse all folders" @click="setAll(true)"><ChevronsDownUp :size="12" /></IconButton>
-      <IconButton title="Expand all folders" @click="setAll(false)"><ChevronsUpDown :size="12" /></IconButton>
-      <span class="ml-auto">{{ pj.doc.assets.length }} assets · {{ pj.doc.playlists.length }} playlists</span>
+      <IconButton data-testid="asset-upload" :title="tip('Upload video, audio or image files', 'mod+u')" @click="runCommand('media.upload', rt.primary)"><Upload :size="14" /></IconButton>
+      <IconButton data-testid="assets-new-folder" :title="tip('New folder', 'mod+shift+f')" @click="runCommand('folder.new', null)"><FolderPlus :size="14" /></IconButton>
+      <IconButton data-testid="assets-delete" :title="tip('Delete selected', 'delete')" :disabled="!toDelete" @click="runCommand('entity.delete', toDelete)"><Trash2 :size="14" /></IconButton>
+      <IconButton title="Collapse all folders" @click="setAll(true)"><ChevronsDownUp :size="14" /></IconButton>
+      <IconButton title="Expand all folders" @click="setAll(false)"><ChevronsUpDown :size="14" /></IconButton>
+      <input ref="fileInput" type="file" multiple :accept="ACCEPT" class="hidden" data-testid="asset-file-input" @change="onPicked" />
+      <span class="ml-auto tabular">{{ pj.doc.assets.length }} asset{{ pj.doc.assets.length === 1 ? '' : 's' }}</span>
     </template>
   </Pane>
 </template>

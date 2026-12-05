@@ -4,7 +4,7 @@ import { identity } from '../../src/core/model'
 import { clipEnd } from '../../src/core/resolve'
 import {
   clipsInRange, cueAfter, cueBefore, cuesCrossed, insertClip, moveClips, pasteClips, reorderLayer, resolveOverlap, rippleDelete,
-  snap, snapTargets, splitClip, tickStep, trimClip, trimTo,
+  replaceClipSource, roundFrame, snap, snapTargets, splitClip, tickStep, trimClip, trimTo,
 } from '../../src/modules/timeline/ops'
 
 const clip = (id: string, layerId: string, start: number, len: number, extra: Partial<Clip> = {}): Clip => ({
@@ -153,5 +153,43 @@ describe('layers, marquee, cues, ruler', () => {
   test('tick step keeps labels apart', () => {
     expect(tickStep(3.83)).toBe(30)
     expect(tickStep(100)).toBe(1)
+  })
+  test('zoomed in close, ticks are whole frames that divide a second', () => {
+    expect(tickStep(1000)).toBe(5 / 25) // 25 fps: 1 or 5 frames; 1 frame = 40 px is too tight
+    expect(tickStep(1000, 90, 30)).toBe(3 / 30)
+    expect(tickStep(1000, 90, 24)).toBe(3 / 24)
+  })
+})
+
+describe('frame rate', () => {
+  test('roundFrame and the one-frame minimum follow the timeline fps (25 by default)', () => {
+    expect(roundFrame(1.03)).toBe(1.04)
+    expect(roundFrame(1.03, 30)).toBeCloseTo(1 + 1 / 30)
+    const c = clip('a', 'L1', 0, 10)
+    trimClip(c, 'in', 100, Infinity, 50)
+    expect(clipEnd(c) - c.start).toBeCloseTo(0.02)
+  })
+})
+
+describe('replace a clip’s source (drop an asset on a clip)', () => {
+  const placed = () => tl([clip('a', 'L2', 12, 20, { in: 5, out: 25, speed: 1, mode: 'once', opacity: 0.5, blend: 'screen', transform: { ...identity(), pos: { x: 3, y: 0, z: 0 } } })])
+  test('keeps start, layer, transform and compositing; plays the new source from 0 for the old length', () => {
+    const t = placed()
+    replaceClipSource(t, 'a', { kind: 'asset', id: 'b' }, 'B.mov', 60)
+    const c = get(t, 'a')
+    expect([c.source.id, c.name, c.start, c.layerId, c.in, c.out, c.opacity, c.blend, c.transform.pos.x]).toEqual(['b', 'B.mov', 12, 'L2', 0, 20, 0.5, 'screen', 3])
+  })
+  test('a shorter source shortens the clip; loops and stills (maxOut Infinity) keep the length', () => {
+    const t = placed()
+    replaceClipSource(t, 'a', { kind: 'asset', id: 'b' }, 'B', 8)
+    expect(span(t, 'a')).toEqual([12, 20])
+    const u = placed()
+    replaceClipSource(u, 'a', { kind: 'asset', id: 'img' }, 'Still')
+    expect(span(u, 'a')).toEqual([12, 32])
+  })
+  test('speed: the timeline length stays (source seconds = length × speed)', () => {
+    const t = tl([clip('a', 'L1', 0, 10, { speed: 2 })]) // 5 s on the timeline
+    replaceClipSource(t, 'a', { kind: 'timeline', id: 't2' }, 'T2', 100)
+    expect([get(t, 'a').out, clipEnd(get(t, 'a'))]).toEqual([10, 5])
   })
 })

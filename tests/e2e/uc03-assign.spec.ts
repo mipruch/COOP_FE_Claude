@@ -1,10 +1,11 @@
 // UC3 · Přiřazení obsahu k výstupu: a playlist's target region, a timeline layer's target, "Send to
 // region" (context menu + palette), and the pre-flight warnings (UF3) before something goes live.
 import { expect, test } from '@playwright/test'
-import { boot, canvasPoint, choose, contextMenu, dragToCanvas, poll, state, toast } from './helpers'
+import { boot, canvasPoint, choose, contextMenu, dragToCanvas, poll, showTab, state, toast } from './helpers'
 
 test('playlist → target region: plays LIVE there, undo restores', async ({ page }) => {
   await boot(page)
+  await showTab(page, 'timelines')
   await page.getByTestId('playlist-row-pl_preshow').dblclick()
   await expect(page.getByTestId('ws-playlist')).toHaveAttribute('aria-current', 'true')
   const pane = page.getByTestId('playlist-pane')
@@ -34,6 +35,7 @@ test('playlist → target region: plays LIVE there, undo restores', async ({ pag
 test('pre-flight warns about an offline PC and files still copying', async ({ page }) => {
   await boot(page, { fast: false })
   await page.evaluate(() => { window.__coop.rt.timeScale = 0.01 }) // keep Scene_02_Forest copying to COOP HD 2
+  await showTab(page, 'timelines')
   await page.getByTestId('playlist-row-pl_preshow').dblclick()
   await choose(page, 'playlist-target', /^TV$/)
   // TV is mapped to LED-CTRL, which is offline

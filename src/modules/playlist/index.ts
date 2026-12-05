@@ -1,13 +1,16 @@
 // playlist module entry: transport, editing and clipboard commands (UC3, UC4).
 import { ClipboardPaste, Copy, ListVideo, Play, Repeat, SkipBack, SkipForward, Square, Timer } from 'lucide-vue-next'
-import { defineCommands } from '@/core/commands'
-import type { Id } from '@/core/model'
+import { defineCommands, registerSelectAll } from '@/core/commands'
+import type { EntityRef, Id } from '@/core/model'
 import { byId, wouldCycle } from '@/core/resolve'
 import { useProject } from '@/core/store/project'
 import { useRuntime } from '@/core/store/runtime'
 import { reveal } from '@/shell/dock'
 import { clipboard } from '@/modules/media/clipboard'
 import { insertSources, itemStarts } from './ops'
+
+/** playlists have no frame rate of their own: their timecodes count 25 fps frames */
+export const PL_FPS = 25
 
 /** jump the playlist's transport to the start of item `index` */
 export function seekItem(playlistId: Id, index: number, play?: boolean) {
@@ -45,6 +48,8 @@ export function register() {
   const open = () => byId(pj.doc.playlists, rt.openPlaylist)
   const key = () => `playlist:${rt.openPlaylist}`
   const selItems = () => rt.selection.filter((s) => s.kind === 'playlistItem' && s.parentId === rt.openPlaylist)
+
+  registerSelectAll('playlist', () => open()?.items.map((i): EntityRef => ({ kind: 'playlistItem', id: i.id, parentId: rt.openPlaylist })) ?? [])
 
   defineCommands([
     {
