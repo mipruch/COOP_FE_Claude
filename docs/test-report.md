@@ -6,8 +6,8 @@ This report covers the automated verification of the COOP media-server UI protot
 
 | Suite | Tool | Result |
 |---|---|---|
-| Unit tests (`tests/unit`, 10 files) | `bun test` | **88 / 88 pass** (317 assertions) |
-| End-to-end tests (`tests/e2e`, 15 spec files) | Playwright, Chromium, 1920 × 1080, 4 workers | **87 / 87 pass**, no expected failures, none skipped; wall time 3 min 54 s (see *Run time*) |
+| Unit tests (`tests/unit`, 12 files) | `bun test` | **106 / 106 pass** (374 assertions) |
+| End-to-end tests (`tests/e2e`, 19 spec files) | Playwright, Chromium, 1920 × 1080, 4 workers | **116 / 116 pass**, no expected failures, none skipped; wall time 5 min 36 s (see *Run time*) |
 | Desktop smoke (`tests/electron`) | Playwright `_electron`, xvfb | **1 / 1 pass**: window opens, a real file uploads with metadata, clip rename through the in-app dialog |
 | Type check (app + specs) | `vue-tsc --noEmit` | clean |
 
@@ -47,6 +47,19 @@ Each fix was small and made in module code, one commit each:
 | `fix(playlist)` | playlist | A refused add or paste (would contain itself) no longer leaves an empty undo step. |
 | `fix(timeline)` | timeline | Clicking a clip or the ruler takes focus out of a text field. Previously, S / Delete / Space typed into the field the user had searched in. |
 
+## Feedback round 1 (usability walkthrough)
+
+The user's 25 remarks after trying the prototype. Each is now covered by a test that asserts the requested behaviour.
+
+| Area | Change | Tests |
+|---|---|---|
+| Timecode | All times are `HH:MM:SS:FF`. A timeline uses its own fps, set in Timeline Details (24–60); Asset Details uses the media's fps. Time inputs take timecode or `+N` / `−N` frame nudges. The ruler shows frames when zoomed in. The demo videos burn in a frame timecode. | `media-feedback`, `feedback-core.test.ts`, `uc05` |
+| Canvas | <ul><li>Media mode reacts only to content, Regions mode only to regions.</li><li>Drag an object's body to move it; Shift locks the axis.</li><li>Edges and centres snap, with guide lines; ⌘/Ctrl turns snapping off.</li><li>Marquee selection.</li><li>A Space tap plays or pauses; Space+drag pans.</li><li>Live output locks regions only; media edits there go on air at once and undo restores both Preview and Live.</li><li>Empty regions are black.</li><li>Dropping a timeline layer on a region routes it there.</li></ul> | `canvas-feedback`, `canvas-snap.test.ts`, `feedback-shell` |
+| Group layout | Members may sit anywhere: vertical stacks or overlaps (projection blending). The group frame is the members' bounding box, so a vertical 3 × Full HD stack is 1920 × 3240. Content spans it, each member shows its part, and overlaps show as hatched "Blend N px" zones. | `feedback-core.test.ts`, `canvas-feedback`, `uc06` |
+| Mapping | <ul><li>Node previews keep the resolution's aspect ratio.</li><li>They no longer blink while paused.</li><li>They draw the full layer stack exactly like the Canvas.</li><li>Region Selection shows the region's real content.</li><li>A region can be positioned partly or fully outside the port, with a warning.</li><li>Output resolution is editable (fields and presets).</li><li>Box-select nodes.</li><li>A timeline layer can be dropped on a region node.</li></ul> | `mapping-feedback`, `mapping.test.ts` |
+| Browsers and lists | <ul><li>Create, delete and folder actions moved to pane footers (assets, timelines, PCs, displays, regions).</li><li>Playlists appear only in Timelines & Playlists.</li><li>Shift-click selects a range.</li><li>Ctrl/⌘+A selects everything in the focused panel.</li><li>Delete and Duplicate act on mixed selections.</li><li>Add PC / Add display.</li><li>Deleting a folder deletes its contents, after a confirmation, as one undo step.</li><li>Dropping an asset or file on a timeline clip replaces its source.</li></ul> | `media-feedback`, `mapping-feedback`, `feedback-shell` |
+| Shell | Pane tabs have a close button; closed panes reopen from Panels & layout. Workspaces can be renamed and deleted, but never the last one; built-ins can be restored. | `feedback-shell` |
+
 ## Defects fixed after QA (shared code)
 
 The issues below were found by QA in shared code (`src/core`, `src/ui`, `src/shell`) and fixed by the lead. Each one is now covered by a test that asserts the correct behaviour.
@@ -71,11 +84,9 @@ The issues below were found by QA in shared code (`src/core`, `src/ui`, `src/she
 
 ## Run time
 
-The measured environment was a 4-core VM with no GPU, so Chromium renders WebGL in software (SwiftShader). There, `bun run e2e` takes about 3 min 54 s with 4 workers.
+The measured environment was a 4-core VM without a GPU, so Chromium renders WebGL in software (SwiftShader). There `bun run e2e` takes about 5 min 36 s with 4 workers for 116 tests. Most of that time is CPU contention: the seeded show plays from boot, so every page decodes video and renders the 3D Canvas in software.
 
-Before the fixes, it took 4 min 45 s. The difference comes from the 16 expected-failure tests, which waited out their assertion timeouts.
-
-Most of the remaining test time is CPU contention: the seeded show plays from boot, so every page decodes video and renders the 3D Canvas in software. On a machine with a GPU the suite runs faster.
+Under heavier machine load, for example several suites running in parallel, single tests can hit their timeouts. The test `mapping-feedback` "box-select" hit one in one run and then passed 4 out of 4 repeats with 4 workers. A machine with a GPU runs the suite considerably faster.
 
 ## How to run
 
