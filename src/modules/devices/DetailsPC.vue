@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // PC details (Figma 78:1366): status & why, actions, network/system info, live metrics,
-// outputs → mapped regions, and the files this PC holds (UC9, UC10, UF5).
+// outputs → mapped regions (resolution editable), and the files this PC holds (UC9, UC10, UF5).
 import { computed, onMounted, ref } from 'vue'
 import { ArrowRight, FileText, Power, RotateCw, ScanEye, Server, Sparkles, TriangleAlert } from 'lucide-vue-next'
 import { byId } from '@/core/resolve'
@@ -15,11 +15,15 @@ import Button from '@/ui/Button.vue'
 import SectionTitle from '@/ui/SectionTitle.vue'
 import PropertyRow from '@/ui/PropertyRow.vue'
 import TextField from '@/ui/TextField.vue'
+import NumberField from '@/ui/NumberField.vue'
+import Select from '@/ui/Select.vue'
 import MetricChart from '@/ui/MetricChart.vue'
 import ProgressBar from '@/ui/ProgressBar.vue'
 import SyncBadge from '@/ui/SyncBadge.vue'
 import EmptyState from '@/ui/EmptyState.vue'
 import LiveThumb from '@/modules/mapping/LiveThumb.vue'
+import { thumbSize } from '@/modules/mapping/graph'
+import type { PCOutput } from '@/core/model'
 import { ago, clockTime, extra, now } from './simulator'
 
 const props = defineProps<{ entityId?: string }>()
@@ -51,6 +55,17 @@ function why() {
 }
 const showOutput = (outputId: string) => reveal({ kind: 'output', id: outputId, parentId: props.entityId }, { panel: 'mapping', workspace: 'mapping' })
 const rename = (v: string) => pj.commit(`Rename ${pc.value?.name}`, (d) => renameEntity(d, ref_.value, v))
+
+// output resolution: one undo step per change; Mapping labels, warnings and Region Selection follow the doc
+const PRESETS = [[1920, 1080], [3840, 2160], [2560, 1440], [1280, 720], [1920, 1200]].map(([w, h]) => ({ value: `${w}x${h}`, label: `${w}×${h}` }))
+function setOutput(o: PCOutput, patch: Partial<Pick<PCOutput, 'width' | 'height' | 'hz'>>) {
+  const v = { ...o, ...patch }
+  pj.commit(`Set ${pc.value?.name} ${o.name} to ${v.width}×${v.height} @ ${v.hz} Hz`, (d) => {
+    const out = byId(d.pcs, props.entityId)?.outputs.find((x) => x.id === o.id)
+    if (out) Object.assign(out, patch)
+  })
+}
+const setPreset = (o: PCOutput, v: string) => { const [width, height] = v.split('x').map(Number); setOutput(o, { width, height }) }
 
 // the shell's PC Details pane already carries data-testid="pc-details"; avoid a duplicate when nested in it
 const root = ref<HTMLElement>()
@@ -117,15 +132,28 @@ onMounted(() => (nested.value = !!root.value?.parentElement?.closest('[data-test
     </div>
 
     <SectionTitle title="Outputs" />
-    <button v-for="x in outputs" :key="x.o.id" type="button" class="flex items-center gap-2 rounded-sm bg-surface p-1.5 text-left hover:bg-muted" :data-testid="`pc-output-${x.o.id}`"
+    <div v-for="x in outputs" :key="x.o.id" class="flex cursor-pointer flex-col gap-1.5 rounded-sm bg-surface p-1.5 hover:bg-muted" :data-testid="`pc-output-${x.o.id}`"
       :title="`Show ${x.o.name} in Mapping`" @click="showOutput(x.o.id)">
-      <LiveThumb :layers="x.maps.map((m) => ({ regionId: m.regionId, rect: m.crop }))" :offline="down" :w="48" :h="27" :label="false" />
-      <div class="min-w-0 flex-1">
-        <div class="text-md font-strong">{{ x.o.name }}</div>
-        <div class="text-sm text-fg-muted tabular">{{ x.o.width }}×{{ x.o.height }} @ {{ x.o.hz }} Hz{{ x.o.warped ? ' · Warped' : '' }}</div>
+      <div class="flex items-center gap-2">
+        <div class="flex h-9 w-12 shrink-0 items-center justify-center">
+          <LiveThumb :layers="x.maps.map((m) => ({ regionId: m.regionId, rect: m.crop }))" :offline="down" v-bind="thumbSize(x.o.width, x.o.height, 48, 36)" :label="false" />
+        </div>
+        <div class="min-w-0 flex-1">
+          <div class="text-md font-strong">{{ x.o.name }}</div>
+          <div class="text-sm text-fg-muted tabular">{{ x.o.width }}×{{ x.o.height }} @ {{ x.o.hz }} Hz{{ x.o.warped ? ' · Warped' : '' }}</div>
+        </div>
+        <span :class="['flex min-w-0 items-center gap-1 text-sm', x.regions ? 'text-fg' : 'text-fg-muted']"><ArrowRight :size="10" class="shrink-0" /><span class="truncate">{{ x.regions || 'Not mapped' }}</span></span>
       </div>
-      <span :class="['flex min-w-0 items-center gap-1 text-sm', x.regions ? 'text-fg' : 'text-fg-muted']"><ArrowRight :size="10" class="shrink-0" /><span class="truncate">{{ x.regions || 'Not mapped' }}</span></span>
-    </button>
+      <div class="flex items-center gap-1" @click.stop>
+        <NumberField :model-value="x.o.width" label="W" unit="px" :precision="0" :min="16" :max="16384" :data-testid="`pc-output-w-${x.o.id}`" @commit="(v) => setOutput(x.o, { width: v })" />
+        <NumberField :model-value="x.o.height" label="H" unit="px" :precision="0" :min="16" :max="16384" :data-testid="`pc-output-h-${x.o.id}`" @commit="(v) => setOutput(x.o, { height: v })" />
+        <NumberField :model-value="x.o.hz" label="" unit="Hz" :precision="0" :min="1" :max="480" :data-testid="`pc-output-hz-${x.o.id}`" @commit="(v) => setOutput(x.o, { hz: v })" />
+        <div class="w-24 shrink-0">
+          <Select :model-value="PRESETS.find((q) => q.value === `${x.o.width}x${x.o.height}`)?.value ?? ''" :options="PRESETS" placeholder="Preset" :testid="`pc-output-preset-${x.o.id}`"
+            @update:model-value="(v) => setPreset(x.o, v)" />
+        </div>
+      </div>
+    </div>
 
     <SectionTitle :title="`Files on this PC (${files.length})`" />
     <div v-if="!files.length" class="text-sm text-fg-muted">No media distributed to this PC.</div>

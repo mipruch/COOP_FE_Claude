@@ -2,6 +2,7 @@
 // Mapping (Figma 78:1365): node graph PC outputs → regions / groups. The store is authoritative;
 // Vue Flow nodes/edges are recomputed from pj.doc (graph.ts) and every edit goes through pj.commit.
 import { computed, markRaw, ref, watch } from 'vue'
+import { useMagicKeys } from '@vueuse/core'
 import { VueFlow, ConnectionMode, type Connection, type EdgeMouseEvent, type EdgeUpdateEvent, type NodeDragEvent, type NodeMouseEvent, type VueFlowStore } from '@vue-flow/core'
 import { Background } from '@vue-flow/background'
 import { Group, LayoutGrid, Maximize, SquarePlus, ZoomIn, ZoomOut } from 'lucide-vue-next'
@@ -10,19 +11,21 @@ import { byId } from '@/core/resolve'
 import { useProject } from '@/core/store/project'
 import { useRuntime } from '@/core/store/runtime'
 import { dragging, readDrop } from '@/core/dnd'
-import { runCommand } from '@/core/commands'
+import { registerSelectAll, runCommand } from '@/core/commands'
 import IconButton from '@/ui/IconButton.vue'
 import Button from '@/ui/Button.vue'
 import GraphNode from './GraphNode.vue'
 import MappingEdge from './MappingEdge.vue'
 import { buildEdges, buildNodes, canConnect, refOfNode, signalPath, targetNode, autoLayout } from './graph'
-import { addToGroup, connect, disconnect, feed, flow, groupRegions, newRegion } from './index'
+import { addToGroup, assignLayer, connect, disconnect, feed, flow, groupRegions, newRegion } from './index'
 
 const pj = useProject()
 const rt = useRuntime()
 const edgeTypes = { mapping: markRaw(MappingEdge) }
 
-const nodes = computed(() => buildNodes(pj.doc))
+// Vue Flow's own selection mirrors rt.selection, so a drag moves every selected node together
+const nodes = computed(() => buildNodes(pj.doc).map((n) => { const r = refOfNode(n.id); return { ...n, selected: rt.isSelected(r.kind, r.id) } }))
+registerSelectAll('mapping', () => nodes.value.map((n) => refOfNode(n.id)))
 const path = computed(() => signalPath(pj.doc, rt.primary))
 const edges = computed(() => buildEdges(pj.doc, rt.pcStatus).map((e) => ({
   ...e, data: { ...e.data!, hl: !!path.value?.edges.has(e.id), dim: !!path.value && !path.value.edges.has(e.id), selected: rt.isSelected('mapping', e.id) },
@@ -39,6 +42,18 @@ function onReady(store: VueFlowStore) {
 const mode = (e: MouseEvent) => (e.shiftKey ? 'add' : e.metaKey || e.ctrlKey ? 'toggle' : 'replace') as 'add' | 'toggle' | 'replace'
 function onNodeClick({ node, event }: NodeMouseEvent) { rt.select(refOfNode(node.id), mode(event as MouseEvent)) }
 function onEdgeClick({ edge, event }: EdgeMouseEvent) { rt.select({ kind: 'mapping', id: edge.id }, mode(event as MouseEvent)) }
+
+// left-drag on empty space draws a selection box (Shift adds to the selection); middle / right drag or Space + drag pans
+const { space, shift } = useMagicKeys()
+let base: EntityRef[] = []
+function onSelectionStart() { base = shift.value ? [...rt.selection] : [] }
+function onSelectionEnd() {
+  const boxed = (flow.value?.getSelectedNodes.value ?? []).map((n) => refOfNode(n.id))
+  const all = [...base.filter((b) => !boxed.some((x) => x.kind === b.kind && x.id === b.id)), ...boxed]
+  if (!all.length) return
+  rt.selection = all
+  for (const r of all) rt.lastByKind[r.kind] = r
+}
 
 function onDragStop({ nodes: moved }: NodeDragEvent) {
   pj.commit(moved.length > 1 ? `Move ${moved.length} nodes` : 'Move node', (d) => {
@@ -69,17 +84,19 @@ function onUpdateEnd({ edge }: EdgeMouseEvent) {
 // ---- drops: sources onto regions/groups (feed), PCs from the PCs pane (add to graph), regions onto groups ----
 const dropKey = ref<string | null>(null)
 const keyAt = (e: DragEvent) => ((e.target as HTMLElement).closest('[data-ref]') as HTMLElement | null)?.dataset.ref ?? null
+const isTarget = (key: string | null) => !!key && (key.startsWith('region:') || key.startsWith('group:'))
+const isLayer = (d: typeof dragging.value) => d?.type === 'entities' && d.refs.length === 1 && d.refs[0].kind === 'layer'
 function accepts(key: string | null) {
   const d = dragging.value
   if (!d) return false
-  if (d.type === 'source') return !!key && (key.startsWith('region:') || key.startsWith('group:'))
+  if (d.type === 'source' || isLayer(d)) return isTarget(key)
   return d.refs.some((r) => r.kind === 'pc') || (d.refs.every((r) => r.kind === 'region') && !!key?.startsWith('group:'))
 }
 function onOver(e: DragEvent) {
   const key = keyAt(e)
   if (!accepts(key)) { dropKey.value = null; return }
   e.preventDefault()
-  dropKey.value = dragging.value?.type === 'source' || key?.startsWith('group:') ? key : null
+  dropKey.value = dragging.value?.type === 'source' || isLayer(dragging.value) || key?.startsWith('group:') ? key : null
 }
 function onDrop(e: DragEvent) {
   const key = keyAt(e)
@@ -93,6 +110,7 @@ function onDrop(e: DragEvent) {
     return
   }
   if (d.type !== 'entities') return
+  if (isTarget(key) && assignLayer(d.refs, refOfNode(key!) as { kind: 'region' | 'group'; id: string })) return
   if (key?.startsWith('group:') && d.refs.every((r) => r.kind === 'region')) return addToGroup(d.refs.map((r) => r.id), key.slice(6))
   const pcs = d.refs.filter((r) => r.kind === 'pc' && !pj.doc.graph.positions[`pc:${r.id}`])
   if (!pcs.length || !flow.value) return
@@ -122,9 +140,10 @@ watch(() => rt.revealTick, () => {
 <template>
   <div class="relative h-full w-full" data-testid="mapping-pane" @dragover="onOver" @dragleave="dropKey = null" @drop="onDrop">
     <VueFlow id="mapping" :nodes="nodes" :edges="edges" :edge-types="edgeTypes" :connection-mode="ConnectionMode.Strict" :is-valid-connection="valid"
-      :delete-key-code="null" :elements-selectable="false" :edges-updatable="true" :min-zoom="0.2" :max-zoom="2" :zoom-on-double-click="false"
+      :delete-key-code="null" :elements-selectable="true" :selection-key-code="true" :pan-on-drag="space ? true : [1, 2]" :disable-keyboard-a11y="true" :edges-updatable="true" :min-zoom="0.2" :max-zoom="2" :zoom-on-double-click="false"
       :connection-line-options="{ style: { stroke: 'var(--color-accent)', strokeWidth: 2 } }"
       @pane-ready="onReady" @node-click="onNodeClick" @edge-click="onEdgeClick" @pane-click="rt.select(null)" @node-drag-stop="onDragStop"
+      @selection-start="onSelectionStart" @selection-end="onSelectionEnd"
       @connect="onConnect" @edge-update-start="onUpdateStart" @edge-update="onUpdate" @edge-update-end="onUpdateEnd">
       <Background :gap="16" :size="1" color="var(--color-muted)" />
       <template #node-pc="{ data }"><GraphNode kind="pc" :id="data.id" :dim="dim(`pc:${data.id}`)" :drop-key="dropKey" /></template>
@@ -152,6 +171,8 @@ watch(() => rt.revealTick, () => {
 
 <style>
 .vue-flow__node { cursor: default; }
+/* the selection is shown on the nodes themselves; Vue Flow's box around them would swallow clicks on handles */
+.vue-flow__nodesselection-rect { display: none; }
 .vue-flow__edge-updater { cursor: grab; }
 .vue-flow__handle.connectingto, .vue-flow__handle.valid { box-shadow: 0 0 0 3px var(--color-accent-subtle); }
 </style>

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // Region Selection (Figma 78:1367): which part of an output frame shows a region (Mapping.crop).
-// Drag the rectangle / its 8 handles (snaps to edges, ½, ⅓; Shift keeps aspect) or type px values.
+// Drag the rectangle / its 8 handles (snaps to edges, ½, ⅓; Shift keeps aspect) or type px values. The region may hang
+// outside the output: that part is dimmed. The box shows the region's own frame squeezed into it, as the output would.
 import { computed, ref } from 'vue'
 import { useElementSize } from '@vueuse/core'
 import { Crop, Maximize, Scaling } from 'lucide-vue-next'
@@ -12,7 +13,7 @@ import Button from '@/ui/Button.vue'
 import NumberField from '@/ui/NumberField.vue'
 import EmptyState from '@/ui/EmptyState.vue'
 import LiveThumb from './LiveThumb.vue'
-import { dragCrop, mismatchOf, type CropHandle } from './graph'
+import { dragCrop, MIN_CROP, mismatchOf, outsideOf, type CropHandle } from './graph'
 
 const pj = useProject()
 const rt = useRuntime()
@@ -35,6 +36,7 @@ const active = computed<Mapping | undefined>(() => tabs.value.find((m) => m.id =
 const region = computed(() => byId(pj.doc.regions, active.value?.regionId))
 const regionName = (m: Mapping) => byId(pj.doc.regions, m.regionId)?.name ?? '?'
 const mismatch = computed(() => (active.value ? mismatchOf(pj.doc, active.value) : undefined))
+const outside = computed(() => (active.value ? outsideOf(pj.doc, active.value) : undefined))
 const offline = computed(() => !!pc.value && ['offline', 'booting'].includes(rt.pcStatus(pc.value.id)))
 
 // fit the output frame into the panel
@@ -71,15 +73,13 @@ function setPx(k: 'x' | 'y' | 'w' | 'h', v: number) {
   const c = active.value?.crop, o = out.value
   if (!c || !o) return
   const n = { ...c, [k]: v / (k === 'x' || k === 'w' ? o.width : o.height) }
-  n.w = Math.min(Math.max(0.01, n.w), 1); n.h = Math.min(Math.max(0.01, n.h), 1)
-  n.x = Math.min(Math.max(0, n.x), 1 - n.w); n.y = Math.min(Math.max(0, n.y), 1 - n.h)
+  n.w = Math.max(MIN_CROP, n.w); n.h = Math.max(MIN_CROP, n.h)
   setCrop(n, 'Set crop', false)
 }
 function matchRegion() {
   const o = out.value, r = region.value, c = active.value?.crop
   if (!o || !r || !c) return
-  const w = Math.min(1, r.width / o.width), h = Math.min(1, r.height / o.height)
-  setCrop({ x: Math.min(c.x, 1 - w), y: Math.min(c.y, 1 - h), w, h }, 'Match region size', false)
+  setCrop({ x: c.x, y: c.y, w: r.width / o.width, h: r.height / o.height }, 'Match region size', false)
 }
 const HANDLES: { h: CropHandle; cls: string }[] = [
   { h: 'nw', cls: '-left-1 -top-1 cursor-nwse-resize' }, { h: 'n', cls: 'left-1/2 -top-1 -translate-x-1/2 cursor-ns-resize' }, { h: 'ne', cls: '-right-1 -top-1 cursor-nesw-resize' },
@@ -109,25 +109,30 @@ const pct = (v: number) => `${v * 100}%`
             <NumberField :model-value="px.w" label="W" unit="px" :precision="0" @commit="(v) => setPx('w', v)" />
             <NumberField :model-value="px.h" label="H" unit="px" :precision="0" @commit="(v) => setPx('h', v)" />
           </div>
+          <span v-if="outside" class="rounded-sm bg-warning-subtle px-1.5 text-sm text-warning" data-testid="crop-outside">{{ outside }}</span>
           <Button v-if="mismatch" variant="warning" :title="mismatch" data-testid="crop-match" @click="matchRegion"><Scaling :size="12" />Match region size</Button>
           <Button data-testid="crop-reset" @click="setCrop({ x: 0, y: 0, w: 1, h: 1 }, 'Reset crop', false)"><Maximize :size="12" />Reset to full</Button>
         </template>
       </div>
       <div ref="box" class="relative min-h-0 flex-1 overflow-hidden">
         <div class="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2" :style="{ width: frame.w + 'px', height: frame.h + 'px' }">
-          <div class="absolute -top-5 left-0 text-sm text-fg tabular">{{ pc.name }} {{ out.name }} {{ out.width }}×{{ out.height }}<span v-if="offline" class="ml-2 text-danger">· PC offline</span></div>
+          <div class="absolute -top-5 left-0 z-10 text-sm text-fg tabular">{{ pc.name }} {{ out.name }} {{ out.width }}×{{ out.height }}<span v-if="offline" class="ml-2 text-danger">· PC offline</span></div>
           <div class="absolute inset-0 rounded-xs border border-muted bg-surface/40 bg-[linear-gradient(var(--color-grid)_1px,transparent_1px),linear-gradient(90deg,var(--color-grid)_1px,transparent_1px)] bg-[size:33.333%_33.333%]" />
           <div v-for="m in tabs.filter((x) => x.id !== active?.id)" :key="m.id" class="absolute border border-dashed border-fg-muted/60 text-sm text-fg-muted"
             :style="{ left: pct(m.crop.x), top: pct(m.crop.y), width: pct(m.crop.w), height: pct(m.crop.h) }"><span class="m-1 inline-block">{{ regionName(m) }}</span></div>
           <div v-if="active" class="absolute cursor-move border border-accent" data-testid="crop-rect"
             :style="{ left: pct(active.crop.x), top: pct(active.crop.y), width: pct(active.crop.w), height: pct(active.crop.h) }" @pointerdown.prevent="startDrag($event, 'move')">
             <LiveThumb :layers="[{ regionId: active.regionId }]" :w="Math.max(1, Math.round(frame.w * active.crop.w))" :h="Math.max(1, Math.round(frame.h * active.crop.h))" :label="false" class="!rounded-none opacity-80" />
+            <!-- dims everything outside the output frame (the part of the region that is not shown) -->
+            <div v-if="outside" class="pointer-events-none absolute shadow-[0_0_0_9999px_rgb(0_0_0/0.6)]" data-testid="crop-port-mask"
+              :style="{ left: pct(-active.crop.x / active.crop.w), top: pct(-active.crop.y / active.crop.h), width: pct(1 / active.crop.w), height: pct(1 / active.crop.h) }" />
             <div class="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center text-sm text-fg [text-shadow:0_1px_2px_rgb(0_0_0/0.8)]">
               <span class="font-strong">{{ region?.name }}</span><span class="tabular">{{ region?.width }}×{{ region?.height }}</span>
               <span v-if="mismatch" class="mt-1 rounded-sm bg-warning-subtle px-1 text-warning">area {{ px?.w }}×{{ px?.h }} – scaled</span>
             </div>
             <span v-for="hd in HANDLES" :key="hd.h" :data-testid="`crop-handle-${hd.h}`" :class="['absolute size-2 bg-accent', hd.cls]" @pointerdown.stop.prevent="startDrag($event, hd.h)" />
           </div>
+          <div class="pointer-events-none absolute inset-0 rounded-xs border border-fg-muted" data-testid="crop-port-frame" />
         </div>
       </div>
       <div class="shrink-0 px-2 pb-1 text-sm text-fg-muted">Drag the frame or its handles · edges snap to ½ and ⅓ · Shift keeps the aspect ratio</div>

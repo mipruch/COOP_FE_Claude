@@ -1,8 +1,9 @@
 // Pure mapping-graph helpers: the store (ProjectDoc) is authoritative, Vue Flow nodes/edges are derived here.
 import type { Edge, Node } from '@vue-flow/core'
-import type { EntityRef, Id, PCStatus, ProjectDoc, Rect } from '@/core/model'
-import { byId, groupSlice, regionFeeds } from '@/core/resolve'
+import type { EntityRef, Id, PCStatus, ProjectDoc, Rect, Scaling, Transform } from '@/core/model'
+import { byId, groupSize, groupSlice, regionFeeds } from '@/core/resolve'
 import { sourceName } from '@/core/entities'
+import { mediaSize } from '@/modules/canvas/math'
 
 export type GraphKind = 'pc' | 'region' | 'group'
 export type Pos = { x: number; y: number }
@@ -21,10 +22,10 @@ export function refOfNode(nodeId: string): EntityRef {
   return { kind: nodeId.slice(0, i) as GraphKind, id: nodeId.slice(i + 1) }
 }
 
-// rough node heights (must match the node components closely enough for stacking)
-const pcH = (outputs: number) => 62 + outputs * 104
-const groupH = (members: number) => 140 + members * 38
-const REGION_H = 160
+// rough node heights (must match the node components closely enough for stacking); thumbnails follow the resolution
+const outH = (o: { width: number; height: number }) => 26 + thumbSize(o.width, o.height, 138, 104).h
+const groupH = (doc: ProjectDoc, gid: Id, members: number) => { const s = groupSize(doc, gid); return 100 + (members ? thumbSize(s.width, s.height, 206, 150).h : 40) + members * 38 }
+const regionH = (r: { width: number; height: number }) => 84 + thumbSize(r.width, r.height, 136, 136).h
 
 /** column layout: PCs left, regions/groups right ordered by the average height of the PCs feeding them */
 export function autoLayout(doc: ProjectDoc): Record<string, Pos> {
@@ -33,12 +34,13 @@ export function autoLayout(doc: ProjectDoc): Record<string, Pos> {
   let y = 20
   for (const pc of graphPCs(doc)) {
     pos[`pc:${pc.id}`] = { x: PC_X, y }
-    pc.outputs.forEach((o, i) => (portY[o.id] = y + 62 + i * 104))
-    y += pcH(pc.outputs.length) + 30
+    let oy = y + 62
+    for (const o of pc.outputs) { portY[o.id] = oy; oy += outH(o) }
+    y = oy + 30
   }
   const targets = [
-    ...doc.groups.map((g) => ({ id: `group:${g.id}`, regions: g.regionIds, h: groupH(g.regionIds.length) })),
-    ...doc.regions.filter((r) => !r.groupId || !byId(doc.groups, r.groupId)).map((r) => ({ id: `region:${r.id}`, regions: [r.id], h: REGION_H })),
+    ...doc.groups.map((g) => ({ id: `group:${g.id}`, regions: g.regionIds, h: groupH(doc, g.id, g.regionIds.length) })),
+    ...doc.regions.filter((r) => !r.groupId || !byId(doc.groups, r.groupId)).map((r) => ({ id: `region:${r.id}`, regions: [r.id], h: regionH(r) })),
   ]
   const bary = (regions: Id[]) => {
     const ys = doc.mappings.filter((m) => regions.includes(m.regionId)).map((m) => portY[m.outputId]).filter((v) => v != null)
@@ -110,6 +112,35 @@ export function signalPath(doc: ProjectDoc, ref: EntityRef | null): { nodes: Set
   return { nodes, edges }
 }
 
+/** mapping-side warning: the region hangs (partly) outside its output's frame (Region Selection lets it) */
+export function outsideOf(doc: ProjectDoc, m: ProjectDoc['mappings'][number]): string | undefined {
+  const c = m.crop, e = 1e-6
+  if (c.x >= -e && c.y >= -e && c.x + c.w <= 1 + e && c.y + c.h <= 1 + e) return
+  const o = byId(doc.pcs, m.pcId)?.outputs.find((x) => x.id === m.outputId)
+  const none = c.x >= 1 || c.y >= 1 || c.x + c.w <= 0 || c.y + c.h <= 0
+  return `${none ? 'Outside' : 'Partly outside'} ${o?.name ?? 'the output'}${none ? ' – not visible' : ''}`
+}
+
+// ---------- thumbnails ----------
+/** thumbnail size with the aspect ratio of a w×h resolution, fitted into maxW×maxH (wide = full width) */
+export function thumbSize(w: number, h: number, maxW: number, maxH: number) {
+  const W = w || 16, H = h || 9, k = Math.min(maxW / W, maxH / H)
+  return { w: Math.max(4, Math.round(W * k)), h: Math.max(4, Math.round(H * k)) }
+}
+
+/**
+ * Where a leaf's media sits in its content frame (fw×fh px, y down), drawn like the Canvas (canvas/math uvMatrix):
+ * placed by the scaling mode, then moved by the clip transform (pos px with y up, rot degrees CCW, scale).
+ * Returns the centre, the size and the canvas-2D rotation (radians, clockwise).
+ */
+export function leafRect(scaling: Scaling, fw: number, fh: number, mw: number, mh: number, t: Transform | null) {
+  const m = mediaSize(scaling, fw, fh, mw, mh)
+  return {
+    cx: fw / 2 + (t?.pos.x ?? 0), cy: fh / 2 - (t?.pos.y ?? 0),
+    w: m.w * (t?.scale.x ?? 1), h: m.h * (t?.scale.y ?? 1), rot: -((t?.rot.z ?? 0) * Math.PI) / 180,
+  }
+}
+
 /** LiveThumb layers drawing a whole group: each member at its place in the group frame (rect y down) */
 export const groupLayers = (doc: ProjectDoc, gid: Id) => (byId(doc.groups, gid)?.regionIds ?? []).map((rid) => {
   const s = groupSlice(doc, rid)
@@ -135,32 +166,31 @@ export function feedText(doc: ProjectDoc, ref: { kind: 'region' | 'group'; id: I
 }
 
 // ---------- crop rectangle editing (Region Selection) ----------
+// The crop may hang outside the output (0..1): what falls outside is simply not shown. Only a minimum size is kept.
 export type CropHandle = 'move' | 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw'
 const SNAPS = [0, 1 / 3, 1 / 2, 2 / 3, 1]
-const MIN = 0.02
-const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))
+export const MIN_CROP = 0.02
 export const snap = (v: number, tol = 0.015) => SNAPS.find((s) => Math.abs(v - s) < tol) ?? v
 
 /** new crop after dragging `h` by (dx, dy) (normalised). Edges snap to 0, ⅓, ½, ⅔, 1; `keepAspect` keeps w:h. */
 export function dragCrop(r0: Rect, h: CropHandle, dx: number, dy: number, keepAspect = false, tol = 0.015): Rect {
   if (h === 'move') {
-    let x = clamp(r0.x + dx, 0, 1 - r0.w), y = clamp(r0.y + dy, 0, 1 - r0.h)
+    let x = r0.x + dx, y = r0.y + dy
     x = snap(x, tol) !== x ? snap(x, tol) : snap(x + r0.w, tol) - r0.w
     y = snap(y, tol) !== y ? snap(y, tol) : snap(y + r0.h, tol) - r0.h
     return { x, y, w: r0.w, h: r0.h }
   }
   let x0 = r0.x, y0 = r0.y, x1 = r0.x + r0.w, y1 = r0.y + r0.h
-  if (h.includes('w')) x0 = snap(clamp(x0 + dx, 0, x1 - MIN), tol)
-  if (h.includes('e')) x1 = snap(clamp(x1 + dx, x0 + MIN, 1), tol)
-  if (h.includes('n')) y0 = snap(clamp(y0 + dy, 0, y1 - MIN), tol)
-  if (h.includes('s')) y1 = snap(clamp(y1 + dy, y0 + MIN, 1), tol)
+  if (h.includes('w')) x0 = snap(Math.min(x0 + dx, x1 - MIN_CROP), tol)
+  if (h.includes('e')) x1 = snap(Math.max(x1 + dx, x0 + MIN_CROP), tol)
+  if (h.includes('n')) y0 = snap(Math.min(y0 + dy, y1 - MIN_CROP), tol)
+  if (h.includes('s')) y1 = snap(Math.max(y1 + dy, y0 + MIN_CROP), tol)
   if (keepAspect && r0.h > 0) {
     const ratio = r0.w / r0.h
-    if (h === 'n' || h === 's') { const w = Math.min((y1 - y0) * ratio, 1 - x0); x1 = x0 + w; if (h === 'n') y0 = y1 - w / ratio; else y1 = y0 + w / ratio }
+    if (h === 'n' || h === 's') { const w = (y1 - y0) * ratio; x1 = x0 + w }
     else {
-      const hh = Math.min((x1 - x0) / ratio, h.includes('n') ? y1 : 1 - y0)
+      const hh = (x1 - x0) / ratio
       if (h.includes('n')) y0 = y1 - hh; else y1 = y0 + hh
-      if (h.includes('w')) x0 = x1 - hh * ratio; else x1 = x0 + hh * ratio
     }
   }
   return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }
