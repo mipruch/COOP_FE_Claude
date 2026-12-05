@@ -37,7 +37,7 @@ const gLayers = computed(() => groupLayers(pj.doc, p.id))
 const live = (rid: Id) => !!signal.value.regions[rid]?.live
 const warn = (rid: Id) => [...(signal.value.regions[rid]?.warnings ?? []), ...pj.doc.mappings.filter((m) => m.regionId === rid).map((m) => outsideOf(pj.doc, m)).filter(Boolean)].join('\n')
 // thumbnails keep the aspect ratio of the real resolution
-const gThumb = computed(() => thumbSize(gsize.value.width, gsize.value.height, 206, 150))
+const gThumb = computed(() => thumbSize(gsize.value.width, gsize.value.height, 206, 76))
 
 function pick(e: MouseEvent, r: EntityRef) { rt.select(r, e.shiftKey ? 'add' : e.metaKey || e.ctrlKey ? 'toggle' : 'replace') }
 const ring = (key: string, sel: boolean) => [p.dropKey === key && 'outline-2 outline-dashed outline-accent', sel && 'border-accent shadow-[0_0_0_3px_var(--color-accent-subtle),0_0_18px_var(--color-accent-subtle)]']
@@ -84,7 +84,7 @@ const ring = (key: string, sel: boolean) => [p.dropKey === key && 'outline-2 out
           <span v-else-if="warn(id)" class="text-warning" :title="warn(id)">⚠</span>
         </div>
       </div>
-      <div class="flex justify-center p-2.5"><LiveThumb :layers="[{ regionId: id }]" v-bind="thumbSize(region.width, region.height, 136, 136)" /></div>
+      <div class="flex justify-center p-2.5"><LiveThumb :layers="[{ regionId: id }]" v-bind="thumbSize(region.width, region.height, 136, 76)" /></div>
     </div>
 
     <!-- Group: nested region rows, each with its own input handle -->

@@ -24,8 +24,8 @@ export function refOfNode(nodeId: string): EntityRef {
 
 // rough node heights (must match the node components closely enough for stacking); thumbnails follow the resolution
 const outH = (o: { width: number; height: number }) => 26 + thumbSize(o.width, o.height, 138, 104).h
-const groupH = (doc: ProjectDoc, gid: Id, members: number) => { const s = groupSize(doc, gid); return 100 + (members ? thumbSize(s.width, s.height, 206, 150).h : 40) + members * 38 }
-const regionH = (r: { width: number; height: number }) => 84 + thumbSize(r.width, r.height, 136, 136).h
+const groupH = (doc: ProjectDoc, gid: Id, members: number) => { const s = groupSize(doc, gid); return 100 + (members ? thumbSize(s.width, s.height, 206, 76).h : 40) + members * 38 }
+const regionH = (r: { width: number; height: number }) => 84 + thumbSize(r.width, r.height, 136, 76).h
 
 /** column layout: PCs left, regions/groups right ordered by the average height of the PCs feeding them */
 export function autoLayout(doc: ProjectDoc): Record<string, Pos> {

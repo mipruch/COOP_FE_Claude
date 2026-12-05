@@ -196,7 +196,7 @@ let hoverRaf = 0
 function onPointerMove(e: PointerEvent) {
   if (!engine) return
   engine.noSnap = e.metaKey || e.ctrlKey
-  if (down?.pan) { engine.pan(e.movementX, e.movementY); return }
+  if (down?.pan) { if (space.value) spacePanned = true; engine.pan(e.movementX, e.movementY); return }
   if (down && down.button === 0 && !down.gizmo) {
     if (!down.act) {
       if (Math.hypot(e.clientX - down.x, e.clientY - down.y) <= 4) return
@@ -233,9 +233,8 @@ function onWheel(e: WheelEvent) {
   const r = host.value!.getBoundingClientRect()
   engine.zoomBy(e.clientX - r.left, e.clientY - r.top, Math.exp(e.deltaY * (e.ctrlKey ? 0.01 : 0.0015)))
 }
-// A Space tap reaches the global play/pause (timeline.play is scoped to the canvas too); holding Space arms
-// Space+drag panning (Figma). Auto-repeat while held is swallowed so a held Space doesn't toggle playback over and over.
-// ponytail: the first keydown of a Space+drag still toggles playback – the shortcut fires on keydown.
+// Space over the canvas: held = Space+drag pan (Figma), tapped = play/pause (the same command as the global shortcut).
+let spacePanned = false
 // In Live output, region-changing keys (delete, rename, duplicate, group, cut/paste) are swallowed for regions/groups.
 function onKey(e: KeyboardEvent) {
   if (pop.open && e.key === 'Escape') { if (e.type === 'keydown') pop.open = false; e.preventDefault(); e.stopPropagation(); return }
@@ -246,8 +245,12 @@ function onKey(e: KeyboardEvent) {
     e.preventDefault(); e.stopPropagation(); lockedMsg(); return
   }
   if (e.code !== 'Space' || !hovering) return
-  if (e.repeat) { e.preventDefault(); e.stopPropagation() }
-  space.value = e.type === 'keydown'
+  // over the canvas Space is ours: held = pan, tapped (released without panning) = play/pause
+  e.preventDefault(); e.stopPropagation()
+  if (e.repeat) return
+  if (e.type === 'keydown') { space.value = true; spacePanned = false; return }
+  space.value = false
+  if (!spacePanned) void runCommand('timeline.play')
 }
 
 // ---------- right-click: menu for the object under the pointer (its clip in Media mode) ----------
