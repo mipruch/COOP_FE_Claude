@@ -3,17 +3,17 @@
 import { computed } from 'vue'
 import { Flag, Pause, Play, Repeat, Square } from 'lucide-vue-next'
 import type { Cue, CueAction } from '@/core/model'
-import { byId, fmtTime } from '@/core/resolve'
+import { byId } from '@/core/resolve'
 import { useProject } from '@/core/store/project'
 import TypeTag from '@/ui/TypeTag.vue'
 import SectionTitle from '@/ui/SectionTitle.vue'
 import PropertyRow from '@/ui/PropertyRow.vue'
 import TextField from '@/ui/TextField.vue'
-import NumberField from '@/ui/NumberField.vue'
+import TimecodeField from '@/ui/TimecodeField.vue'
 import Segment from '@/ui/Segment.vue'
 import Button from '@/ui/Button.vue'
 import EmptyState from '@/ui/EmptyState.vue'
-import { roundFrame } from './ops'
+import { fpsOf } from './ops'
 import { timelineOfCue } from './state'
 import { seek } from './index'
 
@@ -35,8 +35,8 @@ const action = computed({ get: () => cue.value?.action ?? 'none', set: (a: CueAc
     <div class="text-lg font-strong truncate">{{ cue.name }}</div>
     <span class="text-sm text-fg-muted">Name</span>
     <TextField :model-value="cue.name" @commit="(v) => set('Rename cue', (q) => { q.name = v.trim() || q.name })" />
-    <span class="text-sm text-fg-muted">Time <span class="tabular">({{ fmtTime(cue.time, true) }})</span></span>
-    <NumberField unit="s" :min="0" :step="0.04" :model-value="cue.time" @update:model-value="(v) => set('Move cue', (q) => { q.time = roundFrame(Math.max(0, v)) }, 'time')" />
+    <span class="text-sm text-fg-muted">Time</span>
+    <TimecodeField testid="cue-time" :fps="fpsOf(tl)" :model-value="cue.time" @update:model-value="(v) => set('Move cue', (q) => { q.time = v }, 'time')" />
     <PropertyRow label="Colour">
       <div class="flex gap-1.5">
         <button v-for="c in COLORS" :key="c" :title="c" :class="['size-4 rounded-xs', (cue.color ?? COLORS[0]).toLowerCase() === c.toLowerCase() && 'outline outline-1 outline-offset-1 outline-white']" :style="{ background: c }" @click="set('Cue colour', (q) => { q.color = c })" />
@@ -48,8 +48,8 @@ const action = computed({ get: () => cue.value?.action ?? 'none', set: (a: CueAc
       { value: 'none', label: 'Marker', icon: Flag, testid: 'cue-action-none' }, { value: 'jump', label: 'Move to Time', icon: Repeat, testid: 'cue-action-jump' },
       { value: 'pause', label: 'Pause', icon: Pause, testid: 'cue-action-pause' }, { value: 'stop', label: 'Stop', icon: Square, testid: 'cue-action-stop' }]" />
     <template v-if="cue.action === 'jump'">
-      <span class="text-sm text-fg-muted">Move to Time <span class="tabular">({{ fmtTime(cue.jumpTo ?? 0, true) }})</span></span>
-      <NumberField unit="s" :min="0" :step="0.04" :model-value="cue.jumpTo ?? 0" @update:model-value="(v) => set('Cue target', (q) => { q.jumpTo = roundFrame(Math.max(0, v)) }, 'jump')" />
+      <span class="text-sm text-fg-muted">Move to Time</span>
+      <TimecodeField testid="cue-jump" :fps="fpsOf(tl)" :model-value="cue.jumpTo ?? 0" @update:model-value="(v) => set('Cue target', (q) => { q.jumpTo = v }, 'jump')" />
     </template>
     <span v-if="cue.action === 'stop'" class="text-sm text-fg-muted">Playback stops and returns to the start.</span>
     <div class="mt-2"><Button @click="seek(tl.id, cue.time)"><Play :size="12" />Go to cue</Button></div>

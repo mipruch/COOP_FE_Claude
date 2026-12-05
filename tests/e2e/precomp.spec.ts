@@ -109,6 +109,7 @@ test('a playlist as a clip: drop Lobby Loop into Main Show, step into it opens t
   const g = await geometry(page, 'c_intro', 0, 42)
   const len = await state(page, (c) => c.pj.doc.playlists[0].items.length)
   expect(len).toBe(5)
+  await showTab(page, 'timelines')
 
   await dropInto(page, 'playlist-row-pl_lobby', g, 125, 0)
   await expect.poll(async () => (await nested(page, 'playlist')).length).toBe(1)

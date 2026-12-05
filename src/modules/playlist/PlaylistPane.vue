@@ -4,7 +4,7 @@ import { computed, ref } from 'vue'
 import { DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuPortal, DropdownMenuRoot, DropdownMenuTrigger } from 'reka-ui'
 import { GripVertical, Pause, Play, Plus, Repeat, SkipBack, SkipForward, Square, Trash2, TriangleAlert, ListVideo, HardDriveUpload } from 'lucide-vue-next'
 import type { EntityRef, Id, PlaylistItem, Scaling, SourceRef } from '@/core/model'
-import { assetsOf, byId, fmtTime, resolveSignal, wouldCycle } from '@/core/resolve'
+import { assetsOf, byId, fmtTC, resolveSignal, wouldCycle } from '@/core/resolve'
 import { regionsFedBy, setFeed, sourceName } from '@/core/entities'
 import { assetUrl } from '@/core/media'
 import { dragging, hasFiles, readDrop, startDrag } from '@/core/dnd'
@@ -28,7 +28,7 @@ import EmptyState from '@/ui/EmptyState.vue'
 import Pill from '@/ui/Pill.vue'
 import { assetMeta } from '@/modules/media/format'
 import { insertSources, itemStarts, moveItems } from './ops'
-import { currentIndex, openPlaylist, seekItem } from './index'
+import { currentIndex, openPlaylist, PL_FPS, seekItem } from './index'
 
 const pj = useProject()
 const rt = useRuntime()
@@ -121,16 +121,8 @@ function meta(it: PlaylistItem) {
   const a = byId(pj.doc.assets, it.source.id)
   return a ? `${assetMeta(a)}${it.hold != null ? ` · hold ${it.hold} s` : ''}` : 'Missing source – deleted from the library'
 }
-let anchor: Id | null = null
-function click(e: MouseEvent, it: PlaylistItem) {
-  const items = p.value!.items
-  if (e.shiftKey && anchor) {
-    const [i, j] = [items.findIndex((x) => x.id === anchor), items.findIndex((x) => x.id === it.id)].sort((x, y) => x - y)
-    if (i >= 0) { rt.select(null); for (const x of items.slice(i, j + 1)) if (x.id !== it.id) rt.select(itemRef(x), 'add'); rt.select(itemRef(it), 'add'); return }
-  }
-  rt.select(itemRef(it), e.metaKey || e.ctrlKey ? 'toggle' : 'replace')
-  anchor = it.id
-}
+const click = (e: MouseEvent, it: PlaylistItem) => rt.clickSelect(itemRef(it), e, p.value!.items.map(itemRef))
+const tc = (sec: number) => fmtTC(sec, PL_FPS)
 function dblclick(i: number) { seekItem(pid.value, i) }
 
 // drag & drop: reorder, insert sources, upload files
@@ -195,15 +187,15 @@ const addable = computed(() => [
   <Pane v-if="p" padded data-testid="playlist-pane" @dragover="onOver($event)" @dragleave="onLeave" @drop="onDrop">
     <div class="pt-1"><TypeTag kind="playlist" /></div>
     <div class="mt-1.5 flex text-lg font-strong"><InlineName :entity="{ kind: 'playlist', id: p.id }" :name="p.name" /></div>
-    <div class="mt-1 text-sm text-fg-muted">{{ p.items.length }} item{{ p.items.length === 1 ? '' : 's' }} · {{ fmtTime(timing.total) }}</div>
+    <div class="mt-1 text-sm text-fg-muted">{{ p.items.length }} item{{ p.items.length === 1 ? '' : 's' }} · {{ tc(timing.total) }}</div>
 
     <!-- transport -->
     <div class="mt-2 rounded-md border border-muted bg-surface p-2.5">
       <div class="truncate text-sm">{{ idx >= 0 ? `${idx + 1} / ${p.items.length} · ${sourceName(pj.doc, p.items[idx].source)}` : 'Empty playlist' }}</div>
       <div class="mt-1.5 flex items-center gap-2 text-sm tabular">
-        <span>{{ fmtTime(t) }}</span>
-        <input type="range" min="0" :max="timing.total || 1" step="0.1" :value="t" class="h-1 flex-1 accent-[var(--color-accent)]" aria-label="Playlist position" @input="scrub" />
-        <span class="text-fg-muted">{{ fmtTime(timing.total) }}</span>
+        <span>{{ tc(t) }}</span>
+        <input type="range" min="0" :max="timing.total || 1" step="0.04" :value="t" class="h-1 flex-1 accent-[var(--color-accent)]" aria-label="Playlist position" @input="scrub" />
+        <span class="text-fg-muted">{{ tc(timing.total) }}</span>
       </div>
       <div class="mt-2 flex items-center gap-1.5">
         <IconButton title="Previous item" @click="seekItem(p.id, idx - 1)"><SkipBack :size="14" /></IconButton>
@@ -258,13 +250,13 @@ const addable = computed(() => [
             <div :class="['truncate text-md font-strong', i === idx && 'text-accent', kindOf(it.source) === 'missing' && 'text-danger']">{{ sourceName(pj.doc, it.source) }}</div>
             <div class="truncate text-sm text-fg-muted mt-0.5">{{ meta(it) }}</div>
           </div>
-          <button v-if="kindOf(it.source) === 'image'" class="text-sm tabular text-fg-muted hover:text-fg hover:underline" title="Change how long the image is shown" @click.stop="runCommand('playlist.setHold', itemRef(it))">{{ fmtTime(timing.durs[i]) }}</button>
-          <span v-else class="text-sm tabular" :class="i === idx ? 'text-fg' : 'text-fg-muted'">{{ fmtTime(timing.durs[i]) }}</span>
+          <button v-if="kindOf(it.source) === 'image'" class="text-sm tabular text-fg-muted hover:text-fg hover:underline" title="Change how long the image is shown" @click.stop="runCommand('playlist.setHold', itemRef(it))">{{ tc(timing.durs[i]) }}</button>
+          <span v-else class="text-sm tabular" :class="i === idx ? 'text-fg' : 'text-fg-muted'">{{ tc(timing.durs[i]) }}</span>
           <div v-if="i === idx" class="flex w-full items-center gap-2 pb-1 pl-6 text-sm tabular">
             <component :is="st.playing ? Play : Pause" :size="10" class="text-accent" fill="currentColor" />
-            <span>{{ fmtTime(local) }}</span>
+            <span>{{ tc(local) }}</span>
             <ProgressBar :value="timing.durs[i] ? local / timing.durs[i] : 0" class="flex-1" />
-            <span class="text-fg-muted">-{{ fmtTime(timing.durs[i] - local) }}</span>
+            <span class="text-fg-muted">-{{ tc(timing.durs[i] - local) }}</span>
           </div>
         </ListRow>
       </EntityMenu>
@@ -287,7 +279,7 @@ const addable = computed(() => [
         </DropdownMenuPortal>
       </DropdownMenuRoot>
       <IconButton title="Remove selected item (⌫)" :disabled="!rt.selection.some((s) => s.kind === 'playlistItem' && s.parentId === p!.id)" @click="removeSelected"><Trash2 :size="12" /></IconButton>
-      <span class="ml-auto">{{ p.items.length }} items · Total Duration: {{ fmtTime(timing.total) }}</span>
+      <span class="ml-auto">{{ p.items.length }} items · Total Duration: {{ tc(timing.total) }}</span>
     </template>
   </Pane>
   <EmptyState v-else title="No playlist open" hint="Pick a playlist to edit it." data-testid="playlist-pane">

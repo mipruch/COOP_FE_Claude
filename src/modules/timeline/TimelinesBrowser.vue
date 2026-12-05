@@ -2,16 +2,15 @@
 // Timelines & Playlists browser (Figma 78:4183, right column): every sequence with quick
 // transport. Rows drag as sources (→ precomp clips, playlist items, region feeds).
 import { computed, nextTick, ref, watch } from 'vue'
-import { Pause, Play, Plus, Repeat, SkipBack } from 'lucide-vue-next'
+import { ListPlus, Pause, Play, Plus, Repeat, SkipBack, Trash2 } from 'lucide-vue-next'
 import type { EntityRef, Id } from '@/core/model'
-import { fmtTime, sourceDuration } from '@/core/resolve'
+import { byId, fmtTC, sourceDuration } from '@/core/resolve'
 import { startDrag } from '@/core/dnd'
 import { runCommand, shortcutLabel } from '@/core/commands'
 import { useProject } from '@/core/store/project'
 import { useRuntime } from '@/core/store/runtime'
 import Pane from '@/ui/Pane.vue'
 import SearchField from '@/ui/SearchField.vue'
-import Button from '@/ui/Button.vue'
 import IconButton from '@/ui/IconButton.vue'
 import ListRow from '@/ui/ListRow.vue'
 import Pill from '@/ui/Pill.vue'
@@ -19,7 +18,9 @@ import SectionTitle from '@/ui/SectionTitle.vue'
 import EntityMenu from '@/ui/EntityMenu.vue'
 import InlineName from '@/ui/InlineName.vue'
 import EmptyState from '@/ui/EmptyState.vue'
-import { openPlaylistById, openTimelineById } from './index'
+import { fpsOf } from './ops'
+import { openPlaylist } from '@/modules/playlist/index'
+import { openTimelineById } from './index'
 
 type Kind = 'timeline' | 'playlist'
 const pj = useProject()
@@ -36,8 +37,13 @@ function toggle(k: Kind, id: Id) { const s = st(k, id); s.rate = 1; s.playing = 
 function loop(k: Kind, id: Id, v: boolean) {
   pj.commit(v ? 'Loop' : 'Play once', (d) => { const x = (k === 'timeline' ? d.timelines : d.playlists).find((e) => e.id === id); if (x) x.loop = v })
 }
-function click(e: MouseEvent, k: Kind, id: Id) { rt.select(ref_(k, id), e.shiftKey ? 'add' : e.metaKey || e.ctrlKey ? 'toggle' : 'replace') }
-const open = (k: Kind, id: Id) => (k === 'timeline' ? openTimelineById(id) : openPlaylistById(id))
+/** display order, for Shift-click ranges */
+const order = computed(() => sections.value.flatMap((s) => s.rows.map((r) => ref_(s.kind, r.id))))
+const click = (e: MouseEvent, k: Kind, id: Id) => rt.clickSelect(ref_(k, id), e, order.value)
+const fpsFor = (k: Kind, id: Id) => (k === 'timeline' ? fpsOf(byId(pj.doc.timelines, id)) : 25) // ponytail: playlists have no fps of their own
+const selected = computed(() => rt.selection.filter((s) => s.kind === 'timeline' || s.kind === 'playlist'))
+/** timelines open in place; a playlist opens in its editor (the Playlist workspace when this one has none) */
+const open = (k: Kind, id: Id) => (k === 'timeline' ? openTimelineById(id) : openPlaylist(id))
 const isOpen = (k: Kind, id: Id) => (k === 'timeline' ? rt.openTimeline[0] === id : rt.openPlaylist === id)
 
 const list = ref<HTMLElement>()
@@ -53,8 +59,12 @@ watch(() => rt.revealTick, async () => {
   <Pane data-testid="timelines-pane">
     <template #toolbar>
       <SearchField v-model="q" placeholder="Search timelines & playlists…" />
-      <Button data-testid="timelines-new-timeline" :title="`New timeline (${shortcutLabel('mod+shift+t')})`" @click="runCommand('timeline.new')"><Plus :size="12" />Timeline</Button>
-      <Button data-testid="timelines-new-playlist" :title="`New playlist (${shortcutLabel('mod+shift+n')})`" @click="runCommand('playlist.new')"><Plus :size="12" />Playlist</Button>
+    </template>
+    <template #footer>
+      <IconButton data-testid="timelines-new-timeline" :title="`New timeline (${shortcutLabel('mod+shift+t')})`" @click="runCommand('timeline.new')"><Plus :size="14" /></IconButton>
+      <IconButton data-testid="timelines-new-playlist" :title="`New playlist (${shortcutLabel('mod+shift+n')})`" @click="runCommand('playlist.new')"><ListPlus :size="14" /></IconButton>
+      <IconButton data-testid="timelines-delete" :title="`Delete selected (${shortcutLabel('delete')})`" :disabled="!selected.length" @click="runCommand('entity.delete', selected.at(-1))"><Trash2 :size="14" /></IconButton>
+      <span class="ml-auto tabular">{{ pj.doc.timelines.length }} timeline{{ pj.doc.timelines.length === 1 ? '' : 's' }} · {{ pj.doc.playlists.length }} playlist{{ pj.doc.playlists.length === 1 ? '' : 's' }}</span>
     </template>
     <div ref="list" class="flex flex-col">
       <template v-for="s in sections" :key="s.kind">
@@ -71,7 +81,7 @@ watch(() => rt.revealTick, async () => {
                 <Pill v-if="s.kind === 'timeline' && rt.showTimelineId === r.id" tone="danger" dot title="The show timeline (LIVE pill)">Show</Pill>
                 <span v-if="isOpen(s.kind, r.id)" class="text-sm text-fg-muted">· open</span>
               </span>
-              <span class="text-sm text-fg-muted tabular">{{ fmtTime(st(s.kind, r.id).time) }} / {{ fmtTime(sourceDuration(pj.doc, { kind: s.kind, id: r.id })) }}</span>
+              <span class="text-sm text-fg-muted tabular">{{ fmtTC(st(s.kind, r.id).time, fpsFor(s.kind, r.id)) }} / {{ fmtTC(sourceDuration(pj.doc, { kind: s.kind, id: r.id }), fpsFor(s.kind, r.id)) }}</span>
             </div>
             <div class="flex items-center" @click.stop @dblclick.stop>
               <IconButton :size="20" :data-testid="`${s.kind}-play-${r.id}`" :title="st(s.kind, r.id).playing ? 'Pause' : 'Play'" :active="st(s.kind, r.id).playing" @click="toggle(s.kind, r.id)">

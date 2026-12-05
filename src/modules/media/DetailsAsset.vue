@@ -4,7 +4,7 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { Play, Pause, FileUp, Server, RefreshCw, ListVideo, Film, MonitorPlay } from 'lucide-vue-next'
 import type { EntityRef, Id } from '@/core/model'
-import { byId, currentVersion, fmtBytes, fmtTime } from '@/core/resolve'
+import { byId, currentVersion, fmtBytes, fmtTC } from '@/core/resolve'
 import { assetUrl, waveform } from '@/core/media'
 import { acquire } from '@/core/videoPool'
 import { runCommand } from '@/core/commands'
@@ -38,6 +38,8 @@ const host = ref<HTMLDivElement>()
 const playing = ref(false)
 const time = ref(0)
 const dur = computed(() => v.value?.duration || 0)
+/** timecodes count frames of the file's own rate (29.97 → 30 frame numbers) */
+const fps = computed(() => Math.round(v.value?.fps || 0) || 25)
 let el: HTMLVideoElement | null = null
 let raf = 0
 function mount() {
@@ -123,11 +125,11 @@ function go(u: (typeof usedIn.value)[number]) {
     <div v-if="a.kind === 'video'" class="flex items-center gap-2">
       <IconButton :title="playing ? 'Pause preview' : 'Play preview'" data-testid="asset-preview-play" @click="toggle"><component :is="playing ? Pause : Play" :size="12" /></IconButton>
       <input type="range" min="0" :max="dur || 1" step="0.04" :value="time" class="h-1 flex-1 accent-[var(--color-accent)]" aria-label="Scrub preview" @input="scrub" />
-      <span class="text-sm text-fg-muted tabular">{{ fmtTime(time) }} / {{ fmtTime(dur) }}</span>
+      <span class="text-sm text-fg-muted tabular">{{ fmtTC(time, fps) }} / {{ fmtTC(dur, fps) }}</span>
     </div>
 
     <SectionTitle title="File" />
-    <PropertyRow v-if="a.kind !== 'image'" label="Duration" :value="fmtTime(v.duration, true, v.fps || 25)" />
+    <PropertyRow v-if="a.kind !== 'image'" label="Duration" :value="fmtTC(v.duration, fps)" />
     <PropertyRow v-if="v.width" label="Resolution" :value="`${v.width}×${v.height}`" />
     <PropertyRow v-if="v.fps" label="FPS" :value="+v.fps.toFixed(2)" />
     <PropertyRow label="Codec" :value="`${v.codec} · ${v.container}`" />

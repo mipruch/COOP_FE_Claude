@@ -1,7 +1,7 @@
 // UC7 · Synchronní přehrávání na skupině: one source routed to the group "Stěna" makes all member
 // regions LIVE with the same content (resolveSignal), shown in Regions & Feeds and in Mapping.
 import { expect, test, type Page } from '@playwright/test'
-import { boot, canvasPick, canvasPoint, choose, poll, switchWorkspace } from './helpers'
+import { boot, canvasPick, canvasPoint, choose, poll, showTab, switchWorkspace } from './helpers'
 
 const MEMBERS = ['r_left', 'r_center', 'r_right']
 /** per member region: LIVE? and what feeds it ("<via>:<source id>") */
@@ -33,6 +33,7 @@ test('a playlist on the group plays on every member region; removing it stops al
 
   // UC7: the Lobby Loop playlist targets the group → the same feed on all three members
   await switchWorkspace(page, 'timeline')
+  await showTab(page, 'timelines')
   await page.getByTestId('playlist-row-pl_lobby').dblclick()
   await choose(page, 'playlist-target', 'Stěna (3 regions)')
   await members(page).toEqual(MEMBERS.map(() => 'LIVE|feed:pl_lobby'))

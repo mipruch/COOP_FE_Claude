@@ -21,7 +21,7 @@ const CASES: Case[] = [
   { kind: 'clip', id: 'c_logo1', name: 'Logo_Reveal.mov', col: 'clips', inline: false, copy: 'Logo_Reveal.mov', details: 'details-clip', open: stopShow },
   { kind: 'pc', id: 'pc_srv', name: 'MEDIA-SRV-01', col: 'pcs', inline: true, copy: null, details: 'pc-details', open: (page) => showTab(page, 'pcs') },
   { kind: 'region', id: 'r_tv', name: 'TV', col: 'regions', inline: true, copy: 'TV copy', details: 'region-details', open: (page) => switchWorkspace(page, 'setup') },
-  { kind: 'playlist', id: 'pl_preshow', name: 'Pre-show', col: 'playlists', inline: true, copy: 'Pre-show copy', details: 'playlist-details', open: async () => {} },
+  { kind: 'playlist', id: 'pl_preshow', name: 'Pre-show', col: 'playlists', inline: true, copy: 'Pre-show copy', details: 'playlist-details', open: (page) => showTab(page, 'timelines') },
 ]
 
 

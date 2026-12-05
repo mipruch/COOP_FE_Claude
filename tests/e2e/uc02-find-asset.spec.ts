@@ -41,10 +41,9 @@ test('type filter and folder collapse', async ({ page }) => {
   await expect(page.getByTestId('asset-row-a_applause')).toBeVisible()
   await expect(page.getByTestId('folder-f_video')).toHaveCount(0)
 
-  await pane.getByRole('button', { name: 'Playlists', exact: true }).click()
-  await expect(rows(page)).toHaveCount(0)
-  await expect(page.getByTestId('playlist-row-pl_lobby')).toBeVisible()
-  await expect(page.getByTestId('playlist-row-pl_preshow')).toBeVisible()
+  // playlists live in the Timelines & Playlists browser, not in the library
+  await expect(pane.getByRole('button', { name: 'Playlists', exact: true })).toHaveCount(0)
+  await expect(pane.locator('[data-testid^="playlist-row-"]')).toHaveCount(0)
 
   await pane.getByRole('button', { name: 'All', exact: true }).click()
   await expect(page.getByTestId('folder-f_video')).toContainText('5 assets')
