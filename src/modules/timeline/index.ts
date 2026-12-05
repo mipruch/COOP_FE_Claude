@@ -3,13 +3,13 @@
 import {
   ArrowDownToLine, ArrowUpFromLine, Clipboard, ClipboardPaste, Copy, Eye, Flag, Gauge, Layers, ListPlus, Lock, Magnet, Pause,
   Play, Plus, Radio, Repeat, Rows3, Scissors, SkipBack, SkipForward, Target, Trash2, ZoomIn, ZoomOut, Maximize2, FolderSearch,
-  ListVideo, Film, FastForward, Rewind, CornerLeftUp, CornerRightDown, Square,
+  ListVideo, Film, FastForward, Rewind, CornerLeftUp, CornerRightDown, Square, MonitorPlay,
 } from 'lucide-vue-next'
 import { defineCommands, type CommandCtx, registerSelectAll } from '@/core/commands'
 import type { Clip, EntityRef, Id, Layer, PlaybackMode, Timeline } from '@/core/model'
 import { identity, uid } from '@/core/model'
-import { byId, clipEnd, timelineLength } from '@/core/resolve'
-import { setLayerTarget, targetName } from '@/core/entities'
+import { byId, clipEnd, timelineLength, wouldLoopRegion } from '@/core/resolve'
+import { setLayerTarget, sourceName, targetName } from '@/core/entities'
 import { useProject } from '@/core/store/project'
 import { useRuntime } from '@/core/store/runtime'
 import { targets } from '@/shell/coreCommands'
@@ -17,7 +17,7 @@ import { ensurePanel, reveal } from '@/shell/dock'
 import {
   cueAfter, cueBefore, cuesCrossed, fpsOf, moveClips, resolveOverlap, pasteClips, rippleDelete, roundFrame, splitClip, trimTo,
 } from './ops'
-import { clipboard, maxOut, openTimeline, playKey, setZoom, timelineOfClip, timelineOfCue, timelineOfLayer, ui } from './state'
+import { clipboard, defaultLength, maxOut, openTimeline, playKey, setZoom, timelineOfClip, timelineOfCue, timelineOfLayer, ui } from './state'
 
 const LAYER_COLORS = ['#548AFF', '#A178FF', '#2EC4A6', '#FFE054', '#FF6FB0', '#F0524F', '#4ADE80']
 
@@ -51,11 +51,12 @@ export function makeClip(name: string, source: Clip['source'], layerId: Id, star
   return { id: uid('c'), layerId, name, source, start, in: 0, out: length, speed: 1, mode: 'once', transform: identity(), opacity: 1, blend: 'normal', volume: 1 }
 }
 
-/** step into a precomp clip: timelines open in place, playlists in the Playlist panel */
+/** step into a precomp clip: timelines open in place, playlists in the Playlist panel, a region output shows its region */
 export function stepInto(clip: Clip) {
   const rt = useRuntime()
   if (clip.source.kind === 'timeline') { rt.openTimeline.push(clip.source.id); rt.select({ kind: 'timeline', id: clip.source.id }) }
   else if (clip.source.kind === 'playlist') { rt.openPlaylist = clip.source.id; reveal({ kind: 'playlist', id: clip.source.id }, { panel: 'playlist' }) }
+  else if (clip.source.kind === 'region') reveal({ kind: 'region', id: clip.source.id }, { panel: 'regions' })
 }
 export function openTimelineById(id: Id) {
   const rt = useRuntime()
@@ -240,6 +241,29 @@ export function register() {
         const from = tl.layers.findIndex((l) => l.id === cs[0].layerId), to = tl.layers.findIndex((l) => l.id === lid)
         edit(`Move ${label(cs)} to ${byId(tl.layers, lid)?.name}`, tl.id, (d) => moveClips(d, cs.map((x) => x.id), 0, to - from))
       } },
+    { id: 'timeline.addRegionOutput', title: (c) => `Add output to ${open()?.name ?? 'timeline'}`, hint: 'Use what the region shows as a clip on a new layer (live)', group: 'Edit', icon: MonitorPlay,
+      contexts: ['region'], menuSection: 3, when: (c) => !!open() && c.target?.kind === 'region',
+      run: (c) => {
+        const tl = open()
+        const rs = targets(c, ['region']).filter((r) => byId(pj.doc.regions, r.id))
+        if (!tl || !rs.length) return
+        const srcs = rs.map((r) => ({ kind: 'region' as const, id: r.id })).filter((s) => !wouldLoopRegion(pj.doc, tl.id, null, s))
+        if (srcs.length < rs.length) rt.toast({ kind: 'error', title: `${tl.name} already feeds that region`, body: 'Its output would loop back into itself.' })
+        if (!srcs.length) return
+        const t = playhead(tl.id).time, ids: Id[] = []
+        edit(`Add ${srcs.map((s) => sourceName(pj.doc, s)).join(', ')} output`, tl.id, (d) => {
+          for (const s of srcs) {
+            const l = newLayer(d, 0)
+            l.name = `${sourceName(pj.doc, s)} output`
+            const x = makeClip(sourceName(pj.doc, s), s, l.id, t, defaultLength(pj.doc, s))
+            d.clips.push(x)
+            ids.push(x.id)
+          }
+        })
+        openTimelineById(tl.id)
+        rt.selection = ids.map((id): EntityRef => ({ kind: 'clip', id }))
+        rt.toast({ kind: 'success', title: `Added as a clip on ${tl.name}`, body: 'Route the new layer to the region that should show it (e.g. a wall), then place copies in Canvas › Media.', action: { label: 'Undo', run: () => pj.undo() } })
+      } },
     { id: 'timeline.revealSource', title: 'Reveal source in browser', group: 'Navigation', icon: FolderSearch, contexts: ['clip'], menuSection: 3, hidden: true,
       run: (c) => {
         const x = byId(tlFor(c)?.clips ?? [], c.target?.id)
@@ -247,7 +271,7 @@ export function register() {
         if (x.source.kind === 'asset') {
           if (!byId(pj.doc.assets, x.source.id)) return void rt.toast({ kind: 'error', title: 'The source of this clip was deleted', body: 'Drop another asset on the clip’s layer or delete the clip.' })
           reveal({ kind: 'asset', id: x.source.id }, { panel: 'assets' })
-        } else reveal({ kind: x.source.kind, id: x.source.id }, { panel: 'timelines' })
+        } else reveal({ kind: x.source.kind, id: x.source.id }, { panel: x.source.kind === 'region' ? 'regions' : 'timelines' })
       } },
 
     // ---- layers ----

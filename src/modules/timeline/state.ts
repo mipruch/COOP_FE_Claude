@@ -36,7 +36,7 @@ export function timelineOfCue(doc: ProjectDoc, id: Id) { return doc.timelines.fi
 
 /** latest out-point a clip may reach: source length for once-mode media, unlimited for loops and stills */
 export function maxOut(doc: ProjectDoc, c: Clip): number {
-  if (c.mode !== 'once') return Infinity
+  if (c.mode !== 'once' || c.source.kind === 'region') return Infinity // a live output has no end
   if (c.source.kind === 'asset') {
     const a = byId(doc.assets, c.source.id)
     if (!a || a.kind === 'image') return Infinity
@@ -49,4 +49,4 @@ export function maxOut(doc: ProjectDoc, c: Clip): number {
 export function defaultLength(doc: ProjectDoc, s: SourceRef) { return sourceDuration(doc, s) || IMAGE_HOLD }
 
 export const isMissing = (doc: ProjectDoc, s: SourceRef) =>
-  !(s.kind === 'asset' ? byId(doc.assets, s.id) : s.kind === 'playlist' ? byId(doc.playlists, s.id) : byId(doc.timelines, s.id))
+  !(s.kind === 'asset' ? byId(doc.assets, s.id) : s.kind === 'playlist' ? byId(doc.playlists, s.id) : s.kind === 'region' ? byId(doc.regions, s.id) : byId(doc.timelines, s.id))

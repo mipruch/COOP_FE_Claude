@@ -118,6 +118,7 @@ function kindOf(s: SourceRef) {
 function meta(it: PlaylistItem) {
   if (it.source.kind === 'playlist') return `Playlist · ${byId(pj.doc.playlists, it.source.id)?.items.length ?? 0} items`
   if (it.source.kind === 'timeline') return 'Timeline'
+  if (it.source.kind === 'region') return 'Region output'
   const a = byId(pj.doc.assets, it.source.id)
   return a ? `${assetMeta(a)}${it.hold != null ? ` · hold ${it.hold} s` : ''}` : 'Missing source – deleted from the library'
 }

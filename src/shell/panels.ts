@@ -85,6 +85,7 @@ export function buildDefault(api: DockviewApi, ws: WorkspaceId, W: number, H: nu
       add(api, 'assets', 'canvas', 'left')
       add(api, 'timelines', 'assets', 'within', true)
       add(api, 'pcs', 'assets', 'within', true)
+      add(api, 'regions', 'assets', 'within', true) // drag a region onto a layer: its output becomes a clip
       api.getPanel('assets')?.api.setActive()
       add(api, 'details', 'canvas', 'right')
       add(api, 'timeline', undefined, 'below')

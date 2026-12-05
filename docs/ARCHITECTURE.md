@@ -26,7 +26,8 @@ bun run desktop      # Electron
 |---|---|
 | `src/core/model.ts` | Data contract: types for the project document and runtime |
 | `src/core/seed.ts` | The demo project, which mirrors Figma |
-| `src/core/resolve.ts` | Pure functions: durations, clip timing, precomp resolution (`resolveLeaves`), region feeds, `resolveSignal` (which regions are LIVE, warnings, which PCs need which assets) |
+| `src/core/resolve.ts` | Pure functions: durations, clip timing, precomp resolution (`resolveLeaves`), region feeds, region sources (a region's live output used as a clip: `regionLoops`, `wouldLoopRegion`), `resolveSignal` (which regions are LIVE, warnings, which PCs need which assets) |
+| `src/core/place.ts` | Pure 2D placement of a leaf inside a region's content frame through its nested frames (precomp clips, region sources): `placeLeaf`. Used by the Canvas engine and Mapping thumbnails |
 | `src/core/entities.ts` | Generic find / rename / delete / duplicate, `setFeed`, `setLayerTarget`, `listEntities` |
 | `src/core/store/project.ts` | `useProject`: the **undoable** document (`pj.doc`). Holds `liveDoc` and the Preview/Live state |
 | `src/core/store/runtime.ts` | `useRuntime`: non-undoable state. PC telemetry, distribution, transcode jobs, transports (`rt.play`), selection, UI routing, toasts |

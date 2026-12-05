@@ -5,10 +5,10 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, watchEffect } from 'vue'
 import { Plus, Film } from 'lucide-vue-next'
 import type { Clip, EntityRef, Id, SourceRef } from '@/core/model'
-import { byId, clipEnd, clipLength, fmtTC, fmtTime, sourceDuration, timelineLength, wouldCycle } from '@/core/resolve'
+import { byId, clipEnd, clipLength, fmtTC, fmtTime, sourceDuration, timelineLength, wouldCycle, wouldLoopRegion } from '@/core/resolve'
 import { sourceName } from '@/core/entities'
 import { assetUrl } from '@/core/media'
-import { dragging, hasFiles, readDrop } from '@/core/dnd'
+import { dragging, hasFiles, readDrop, type DragPayload } from '@/core/dnd'
 import { getCommand, runCommand } from '@/core/commands'
 import { useProject } from '@/core/store/project'
 import { useRuntime } from '@/core/store/runtime'
@@ -338,12 +338,14 @@ function dropPos(e: DragEvent) {
   if (ui.snap && tl.value) { const d = snap([t], [...snapTargets(tl.value), playhead(tl.value.id).time], SNAP_PX / pps.value); if (d != null) t += d }
   return { t: roundFrame(t, fps.value), row: Math.max(0, Math.min(tl.value?.layers.length ?? 0, Math.floor(p.y / ROW))) }
 }
-function payloadSources(): SourceRef[] {
-  const p = dragging.value
+/** what a drag puts on the timeline: sources, or regions (their live output, like a Watchout virtual display) */
+function sourcesOf(p: DragPayload | null): SourceRef[] {
+  if (p?.type === 'entities') return p.refs.length && p.refs.every((r) => r.kind === 'region') ? p.refs.map((r): SourceRef => ({ kind: 'region', id: r.id })) : []
   if (p?.type !== 'source') return []
   const refs = (p.refs ?? []).filter((r) => r.kind === 'asset' || r.kind === 'playlist' || r.kind === 'timeline') as SourceRef[]
   return refs.length ? refs : [p.source]
 }
+const payloadSources = () => sourcesOf(dragging.value)
 /** a clip under the cursor that one dropped source replaces (Shift = insert / overwrite as before); not on locked layers */
 function replaceTarget(e: DragEvent, count: number): Clip | undefined {
   if (e.shiftKey || count !== 1) return
@@ -369,9 +371,8 @@ async function onDrop(e: DragEvent) {
   e.preventDefault()
   const { t, row } = dropPos(e)
   const p = readDrop(e)
-  if (p?.type === 'source') {
-    const refs = (p.refs ?? []).filter((r) => r.kind === 'asset' || r.kind === 'playlist' || r.kind === 'timeline') as SourceRef[]
-    const srcs = refs.length ? refs : [p.source]
+  const srcs = sourcesOf(p)
+  if (srcs.length) {
     const over = replaceTarget(e, srcs.length)
     return over ? replaceClip(over.id, srcs[0]) : placeSources(srcs, t, row, e.shiftKey)
   }
@@ -386,9 +387,13 @@ async function onDrop(e: DragEvent) {
     if (added.length) placeSources(added, t, row, false)
   }
 }
-/** false (with an error toast) if `s` inside the open timeline would contain itself */
-function nestable(s: SourceRef) {
+/** false (with an error toast) if `s` inside the open timeline would contain itself (or a region its own output) */
+function nestable(s: SourceRef, layerId: Id | null = null) {
   const T = tl.value!
+  if (wouldLoopRegion(pj.doc, T.id, layerId, s)) {
+    rt.toast({ kind: 'error', title: `Can't show ${sourceName(pj.doc, s)} here`, body: `This layer feeds ${sourceName(pj.doc, s)} itself, so its output would loop back into it. Put the clip on a layer routed to another region.` })
+    return false
+  }
   if (!wouldCycle(pj.doc, T.id, s)) return true
   rt.toast({ kind: 'error', title: `Can't put ${sourceName(pj.doc, s)} inside ${T.name}`, body: s.id === T.id ? 'A timeline cannot contain itself.' : `${sourceName(pj.doc, s)} already contains ${T.name}, so this would loop forever.` })
   return false
@@ -396,7 +401,7 @@ function nestable(s: SourceRef) {
 /** drop on a clip: the clip keeps its place and look, and plays `s` instead */
 function replaceClip(id: Id, s: SourceRef) {
   const T = tl.value!, c = byId(T.clips, id)
-  if (!c || !nestable(s)) return
+  if (!c || !nestable(s, c.layerId)) return
   const from = c.name, to = sourceName(pj.doc, s)
   pj.commit(`Replace ${from} with ${to}`, (d) => { replaceClipSource(byId(d.timelines, T.id)!, id, s, sourceName(d, s), maxOut(d, { ...c, source: s })) })
   rt.select({ kind: 'clip', id })
@@ -404,7 +409,7 @@ function replaceClip(id: Id, s: SourceRef) {
 }
 function placeSources(srcs: SourceRef[], t: number, row: number, ripple: boolean) {
   const T = tl.value!
-  const ok = srcs.filter(nestable)
+  const ok = srcs.filter((s) => nestable(s, T.layers[row]?.id ?? null))
   if (!ok.length) return
   if (T.layers[row]?.locked) return void rt.toast({ kind: 'warning', title: `Layer ${T.layers[row].name} is locked`, body: 'Unlock it to add clips.' })
   const ids: Id[] = []

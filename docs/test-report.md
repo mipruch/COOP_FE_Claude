@@ -6,8 +6,8 @@ This report covers the automated verification of the COOP media-server UI protot
 
 | Suite | Tool | Result |
 |---|---|---|
-| Unit tests (`tests/unit`, 12 files) | `bun test` | **106 / 106 pass** (374 assertions) |
-| End-to-end tests (`tests/e2e`, 19 spec files) | Playwright, Chromium, 1920 × 1080, 4 workers | **116 / 116 pass**, no expected failures, none skipped; wall time 5 min 36 s (see *Run time*) |
+| Unit tests (`tests/unit`, 13 files) | `bun test` | **113 / 113 pass** (418 assertions) |
+| End-to-end tests (`tests/e2e`, 20 spec files) | Playwright, Chromium, 1920 × 1080, 4 workers | **117 / 117 pass**, no expected failures, none skipped; wall time 5 min 54 s (see *Run time*) |
 | Desktop smoke (`tests/electron`) | Playwright `_electron`, xvfb | **1 / 1 pass**: window opens, a real file uploads with metadata, clip rename through the in-app dialog |
 | Type check (app + specs) | `vue-tsc --noEmit` | clean |
 
@@ -29,6 +29,7 @@ During QA, 16 tests were marked as *expected failures* (`test.fail()`): each spe
 | UC10 Find a PC | `uc10-find-pc.spec.ts` | Search by IP, MAC prefix, GPU model, OS (collapsed folders open, empty result + Clear filters); Details: IP, MAC, OS, version, GPU model / driver, warning reason; keyboard (↓, Enter); outputs → mapped regions, warped flag, click opens Mapping; UC10 scenario; palette finds a PC by IP | 4 / 4 | – |
 | UF0 Preview / Live | `uf0-preview-live.spec.ts` | Pending count, outputs unchanged until Take to Live; Discard; leave-Preview prompt; Live mode publishes each edit; LIVE pill; Canvas Preview badge and read-only Live output | 4 / 4 | – |
 | Precomps (nesting) | `precomp.spec.ts` | Timeline dropped into Main Show as a clip; trim, split, step in (double-click, Ctrl+↓, menu) and out (Ctrl+↑, breadcrumb); playlist as a clip opens the Playlist editor; self-nesting and indirect cycles refused for timelines and playlists, without an undo step; the playlist + menu offers only items that cannot loop | 3 / 3 | – |
+| Region output as a clip | `region-source.spec.ts` | Region 1 dragged from Regions & Feeds onto a new layer becomes a LIVE OUTPUT clip (Details shows its live picture); routing the layer to Stěna puts Region 1's media on every wall region and its files on the wall's PCs; dropping it on a layer that feeds Region 1 is refused (feedback loop); "Add output to Main Show" from the region's menu | 1 / 1 | Unit: `region-source.test.ts` (placement of the 1920×1080 frame on a 10000×2400 wall, shared decoders, loops, grouped regions, precomp transform) |
 | Context menus | `context-menus.spec.ts` | Asset, clip, PC, region, playlist × {Rename from menu, F2 rename (Escape cancels), Duplicate, Delete + toast Undo}; menu lists shortcuts; right-click selects | 22 / 22 | – |
 | Shortcuts | `shortcuts.spec.ts` | Ctrl+K, Ctrl+J, Alt+1…4, Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y, Space (only with the timeline focused), S (not while typing), Delete / Backspace, ?, Ctrl+Shift+P, Escape closes the palette | 14 / 14 | – |
 | Shell | `shell.spec.ts` | Workspaces switch by button and Alt+1…4 | 1 / 1 | – |

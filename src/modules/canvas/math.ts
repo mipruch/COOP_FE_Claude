@@ -112,13 +112,7 @@ export function groupPoses(worlds: { id: string; pose: Transform }[]): { group: 
 export const worldPose = (group: Transform, local: Transform) => matrixPose(poseMatrix(group).multiply(poseMatrix(local)))
 
 // ---------- content placement ----------
-/** media size (px) inside a frame for a scaling mode */
-export function mediaSize(mode: Scaling, fw: number, fh: number, mw: number, mh: number): { w: number; h: number } {
-  if (mode === 'stretch' || !mw || !mh) return { w: fw, h: fh }
-  if (mode === 'original') return { w: mw, h: mh }
-  const k = mode === 'fit' ? Math.min(fw / mw, fh / mh) : Math.max(fw / mw, fh / mh)
-  return { w: mw * k, h: mh * k }
-}
+export { mediaSize } from '@/core/place'
 
 /** the part of the content frame a surface shows: u/v ranges in 0..1 (u from resolve.groupSlice) */
 export interface Slice { u0: number; u1: number; v0: number; v1: number }

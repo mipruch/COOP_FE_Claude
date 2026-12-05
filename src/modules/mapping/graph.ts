@@ -1,9 +1,8 @@
 // Pure mapping-graph helpers: the store (ProjectDoc) is authoritative, Vue Flow nodes/edges are derived here.
 import type { Edge, Node } from '@vue-flow/core'
-import type { EntityRef, Id, PCStatus, ProjectDoc, Rect, Scaling, Transform } from '@/core/model'
+import type { EntityRef, Id, PCStatus, ProjectDoc, Rect } from '@/core/model'
 import { byId, groupSize, groupSlice, regionFeeds } from '@/core/resolve'
 import { sourceName } from '@/core/entities'
-import { mediaSize } from '@/modules/canvas/math'
 
 export type GraphKind = 'pc' | 'region' | 'group'
 export type Pos = { x: number; y: number }
@@ -126,19 +125,6 @@ export function outsideOf(doc: ProjectDoc, m: ProjectDoc['mappings'][number]): s
 export function thumbSize(w: number, h: number, maxW: number, maxH: number) {
   const W = w || 16, H = h || 9, k = Math.min(maxW / W, maxH / H)
   return { w: Math.max(4, Math.round(W * k)), h: Math.max(4, Math.round(H * k)) }
-}
-
-/**
- * Where a leaf's media sits in its content frame (fw×fh px, y down), drawn like the Canvas (canvas/math uvMatrix):
- * placed by the scaling mode, then moved by the clip transform (pos px with y up, rot degrees CCW, scale).
- * Returns the centre, the size and the canvas-2D rotation (radians, clockwise).
- */
-export function leafRect(scaling: Scaling, fw: number, fh: number, mw: number, mh: number, t: Transform | null) {
-  const m = mediaSize(scaling, fw, fh, mw, mh)
-  return {
-    cx: fw / 2 + (t?.pos.x ?? 0), cy: fh / 2 - (t?.pos.y ?? 0),
-    w: m.w * (t?.scale.x ?? 1), h: m.h * (t?.scale.y ?? 1), rot: -((t?.rot.z ?? 0) * Math.PI) / 180,
-  }
 }
 
 /** LiveThumb layers drawing a whole group: each member at its place in the group frame (rect y down) */

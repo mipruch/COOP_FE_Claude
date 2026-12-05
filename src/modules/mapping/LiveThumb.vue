@@ -14,13 +14,13 @@ const SNAP_W = 960
 // seeking / loading decoder never blanks the thumbnail, and a paused feed shows a still frame.
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { BlendMode, Id, Rect } from '@/core/model'
-import { byId, currentVersion, groupFrame, groupSlice, regionFeeds, regionStack, type RegionFeed } from '@/core/resolve'
+import { byId, currentVersion, feedTransport, groupFrame, groupSlice, regionFeeds, regionStack } from '@/core/resolve'
+import { apply, mul, placeLeaf, type Aff } from '@/core/place'
 import { versionUrl } from '@/core/media'
 import { acquire, isReady, sync } from '@/core/videoPool'
 import { useClockFn } from '@/core/clock'
 import { useProject } from '@/core/store/project'
 import { useRuntime } from '@/core/store/runtime'
-import { leafRect } from './graph'
 
 const p = withDefaults(defineProps<{ layers: { regionId: Id; rect?: Rect }[]; w?: number; h?: number; offline?: boolean; label?: boolean }>(), { w: 136, h: 76, label: true })
 const pj = useProject()
@@ -31,8 +31,6 @@ const empty = ref(true)
 
 const BLEND: Record<BlendMode, GlobalCompositeOperation> = { normal: 'source-over', add: 'lighter', screen: 'screen', multiply: 'multiply' }
 const FULL: Rect = { x: 0, y: 0, w: 1, h: 1 }
-/** transport a feed runs on (same keys as the Canvas engine) */
-const transport = (f: RegionFeed, rid: Id) => (f.via === 'layer' ? `timeline:${f.timelineId}` : f.source.kind === 'asset' ? `region:${f.groupId ?? rid}` : `${f.source.kind}:${f.source.id}`)
 
 let stale = 0
 function draw() {
@@ -55,16 +53,18 @@ function draw() {
       const fw = gf?.width ?? r.width, fh = gf?.height ?? r.height
       const sl = s ? { x: s.u0 * fw, y: (1 - s.v1) * fh, w: (s.u1 - s.u0) * fw, h: (s.v1 - s.v0) * fh } : { x: 0, y: 0, w: fw, h: fh }
       const scaling = (f.groupId ? byId(doc.groups, f.groupId)?.scaling : undefined) ?? r.scaling
-      const playing = !!rt.play[transport(f, r.id)]?.playing
+      const playing = !!rt.play[feedTransport(f, r.id)]?.playing
+      // frame px (y up, centred) → slice px (y down, from the slice's top-left)
+      const F: Aff = [1, 0, fw / 2 - sl.x, 0, -1, fh / 2 - sl.y]
       for (const leaf of regionStack(doc, r.id, clock, { [r.id]: [f] })) {
         const a = byId(doc.assets, leaf.assetId)
         const v = a && currentVersion(a, leaf.version)
         const url = versionUrl(v)
         if (leaf.missing || !a || a.kind === 'audio' || !v || !url) continue
-        const key = `cv:${f.groupId ?? r.id}:${leaf.path.join('>') || leaf.assetId}`
+        const key = `cv:${leaf.slot ?? `${f.groupId ?? r.id}:${leaf.path.join('>') || leaf.assetId}`}`
         const el = acquire(url, key, a.kind === 'image' ? 'image' : undefined)
         const seeking = el instanceof HTMLVideoElement && el.seeking
-        if (!seeking) sync(el, leaf.time, playing) // never interrupt a seek in progress: it would never finish
+        if (!seeking) sync(el, leaf.time, leaf.transport ? !!rt.play[leaf.transport]?.playing : playing) // never interrupt a seek in progress: it would never finish
         let img = frames.get(key)
         const nw = el instanceof HTMLVideoElement ? el.videoWidth : el.naturalWidth
         const nh = el instanceof HTMLVideoElement ? el.videoHeight : el.naturalHeight
@@ -76,7 +76,10 @@ function draw() {
         }
         if (!img) { pending = true; continue }
         const src = img
-        const q = leafRect(scaling, fw, fh, v.width || img.width, v.height || img.height, leaf.transform)
+        const pl = placeLeaf(scaling, fw, fh, leaf, v.width || img.width, v.height || img.height)
+        // image px space (unit square, y down) → media UV (v up) → slice px
+        const M = mul(mul(F, pl.media), [1, 0, 0, 0, -1, 1])
+        const cuts = pl.clips.map((k) => [[0, 0], [1, 0], [1, 1], [0, 1]].map(([u, w]) => apply(mul(F, k), u, w)))
         ops.push(() => {
           g.save()
           g.beginPath()
@@ -84,11 +87,11 @@ function draw() {
           g.clip()
           g.translate(d.x * c.width, d.y * c.height)
           g.scale((d.w * c.width) / sl.w, (d.h * c.height) / sl.h)
-          g.translate(q.cx - sl.x, q.cy - sl.y)
-          g.rotate(q.rot)
+          for (const q of cuts) { g.beginPath(); q.forEach((pt, i) => (i ? g.lineTo(pt.x, pt.y) : g.moveTo(pt.x, pt.y))); g.closePath(); g.clip() } // nested frames cut their content
+          g.transform(M[0], M[3], M[1], M[4], M[2], M[5])
           g.globalAlpha = leaf.opacity
           g.globalCompositeOperation = BLEND[leaf.blend]
-          g.drawImage(src, -q.w / 2, -q.h / 2, q.w, q.h)
+          g.drawImage(src, 0, 0, 1, 1)
           g.restore()
         })
       }

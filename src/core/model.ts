@@ -10,8 +10,11 @@ export type Transform = { pos: Vec3; rot: Vec3; scale: Vec3 }
 export type Rect = { x: number; y: number; w: number; h: number } // normalised 0..1
 
 export type AssetKind = 'video' | 'audio' | 'image'
-export type SourceKind = 'asset' | 'playlist' | 'timeline'
-/** Anything that can be played: a media asset, or a precomposed playlist/timeline. */
+export type SourceKind = 'asset' | 'playlist' | 'timeline' | 'region'
+/**
+ * Anything that can be played: a media asset, a precomposed playlist/timeline, or a region's live output
+ * (what the region shows right now, e.g. a 1920×1080 "Presentation" placed twice on a wall – a live precomp).
+ */
 export type SourceRef = { kind: SourceKind; id: Id }
 /** What a timeline layer / playlist / feed is addressed to (never a PC – ch. 6.2). */
 export type TargetRef = { kind: 'region' | 'group'; id: Id } | null
@@ -277,6 +280,7 @@ export const SOURCE_COLORS: Record<SourceKind, string> = {
   asset: 'var(--color-surface)',
   playlist: 'var(--color-accent)',
   timeline: 'var(--color-node-timeline)',
+  region: 'var(--color-node-region)',
 }
 
 export const vec3 = (x = 0, y = 0, z = 0): Vec3 => ({ x, y, z })

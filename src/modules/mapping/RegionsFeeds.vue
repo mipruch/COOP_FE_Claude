@@ -47,10 +47,11 @@ function feedOf(ref: { kind: 'region' | 'group'; id: Id }) {
   const p = feedText(pj.doc, ref)
   return { text: l || 'No content', preview: p !== l ? p || 'No content' : null }
 }
-/** displays reached through the region's mapped outputs (falls back to "PC output") */
+/** displays reached through the region's mapped outputs (falls back to "PC output"), or the regions showing its output */
 function reach(rid: Id): string {
   const maps = pj.doc.mappings.filter((m) => m.regionId === rid)
-  if (!maps.length) return ''
+  const on = edit.value.regions[rid]?.usedBy ?? []
+  if (!maps.length) return on.length ? `shown on ${on.map((id) => byId(pj.doc.regions, id)?.name).join(', ')}` : ''
   return maps.map((m) => pj.doc.displays.find((d) => d.pcId === m.pcId && d.outputId === m.outputId)?.name
     ?? `${byId(pj.doc.pcs, m.pcId)?.name} ${byId(pj.doc.pcs, m.pcId)?.outputs.find((o) => o.id === m.outputId)?.name}`).join(', ')
 }

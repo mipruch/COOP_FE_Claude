@@ -7,7 +7,8 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { TransformControls } from 'three/addons/controls/TransformControls.js'
 import { toRaw } from 'vue'
 import type { BlendMode, EntityRef, Id, ProjectDoc, Transform } from '@/core/model'
-import { byId, currentVersion, groupFrame, groupOverlaps, groupSlice, regionFeeds, regionStack, type RegionFeed } from '@/core/resolve'
+import { byId, currentVersion, feedTransport, groupFrame, groupOverlaps, groupSlice, regionFeeds, regionStack, type RegionFeed } from '@/core/resolve'
+import { inv, mul, placeLeaf, sliceAff, type Aff } from '@/core/place'
 import { acquire, isReady, sync } from '@/core/videoPool'
 import { versionUrl } from '@/core/media'
 import { useClockFn } from '@/core/clock'
@@ -28,12 +29,15 @@ const DEG = Math.PI / 180
 const r3 = (n: number) => Math.round(n * 1000) / 1000
 const ease = (k: number) => (k < 0.5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2)
 
-// one shader for every content quad: media UV = uvm × surface UV, outside 0..1 is not covered
+// one shader for every content quad: media UV = uvm × surface UV, outside 0..1 is not covered;
+// `cuv` maps to the UV of the nested frame the media sits in (a precomp / region source), outside it is cut off
 const VS = /* glsl */ `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`
 const FS = /* glsl */ `
-uniform sampler2D tex; uniform mat3 uvm; uniform float opacity; uniform float wrap; uniform float blendMode; varying vec2 vUv;
+uniform sampler2D tex; uniform mat3 uvm; uniform mat3 cuv; uniform float clipOn; uniform float opacity; uniform float wrap; uniform float blendMode; varying vec2 vUv;
 void main() {
   vec2 m = (uvm * vec3(vUv, 1.0)).xy;
+  vec2 k = (cuv * vec3(vUv, 1.0)).xy;
+  if (clipOn > 0.5 && (k.x < 0.0 || k.x > 1.0 || k.y < 0.0 || k.y > 1.0)) discard;
   if (wrap > 0.5) m = fract(m); else if (m.x < 0.0 || m.x > 1.0 || m.y < 0.0 || m.y > 1.0) discard;
   vec4 c = texture2D(tex, m);
   float a = c.a * opacity;
@@ -45,7 +49,7 @@ void main() {
 function contentMaterial(tex: THREE.Texture | null = null) {
   return new THREE.ShaderMaterial({
     vertexShader: VS, fragmentShader: FS, transparent: true, depthWrite: false,
-    uniforms: { tex: { value: tex }, uvm: { value: new THREE.Matrix3() }, opacity: { value: 1 }, wrap: { value: 0 }, blendMode: { value: 0 } },
+    uniforms: { tex: { value: tex }, uvm: { value: new THREE.Matrix3() }, cuv: { value: new THREE.Matrix3() }, clipOn: { value: 0 }, opacity: { value: 1 }, wrap: { value: 0 }, blendMode: { value: 0 } },
   })
 }
 function setBlend(m: THREE.ShaderMaterial, b: BlendMode) {
@@ -432,10 +436,7 @@ export class CanvasEngine {
     return t
   }
 
-  private transportKey(f: RegionFeed, rid: Id) {
-    if (f.via === 'layer') return `timeline:${f.timelineId}`
-    return f.source.kind === 'asset' ? `region:${f.groupId ?? rid}` : `${f.source.kind}:${f.source.id}`
-  }
+  private transportKey(f: RegionFeed, rid: Id) { return feedTransport(f, rid) }
 
   private leafMesh(rn: RNode, i: number) {
     let m = rn.leaves[i]
@@ -491,22 +492,36 @@ export class CanvasEngine {
             mat.uniforms.wrap.value = 1
             mat.uniforms.uvm.value.set(r.width / 240, 0, 0, 0, r.height / 240, 0, 0, 0, 1)
             mat.uniforms.opacity.value = 1
+            mat.uniforms.clipOn.value = 0
             setBlend(mat, 'normal')
             continue
           }
-          const el = acquire(url, `cv:${g?.id ?? r.id}:${leaf.path.join('>') || leaf.assetId}`, asset!.kind === 'image' ? 'image' : undefined)
+          // a region source shares the decoder (and transport) of the region it comes from: same frame, no extra seek
+          const el = acquire(url, `cv:${leaf.slot ?? `${g?.id ?? r.id}:${leaf.path.join('>') || leaf.assetId}`}`, asset!.kind === 'image' ? 'image' : undefined)
           used.add(el)
-          if (el instanceof HTMLVideoElement) { sync(el, leaf.time, playing); if (playing) busy = true }
+          const plays = leaf.transport ? !!play[leaf.transport]?.playing : playing
+          if (el instanceof HTMLVideoElement) { sync(el, leaf.time, plays); if (plays) busy = true }
           // placement does not wait for the decoder: Media-mode picking / dragging work while a video (re)loads
           const nat = el instanceof HTMLVideoElement ? [el.videoWidth, el.videoHeight] : [el.naturalWidth, el.naturalHeight]
-          const m = mediaSize(scaling, fw, fh, v.width || nat[0], v.height || nat[1])
-          const e = uvMatrix(slice, fw, fh, m, leaf.transform)
-          mat.uniforms.uvm.value.set(e[0], e[1], e[2], e[3], e[4], e[5], 0, 0, 1)
+          const S = sliceAff(slice, fw, fh)
+          const pl = placeLeaf(scaling, fw, fh, leaf, v.width || nat[0], v.height || nat[1])
+          const set3 = (u: THREE.Matrix3, a: Aff) => u.set(a[0], a[1], a[2], a[3], a[4], a[5], 0, 0, 1)
+          set3(mat.uniforms.uvm.value, mul(inv(pl.media), S))
+          // ponytail: cut to the outermost nested frame only (the clip's own rect); deeper frames rarely stick out of it
+          if (pl.clips.length) set3(mat.uniforms.cuv.value, mul(inv(pl.clips[0]), S))
+          mat.uniforms.clipOn.value = pl.clips.length ? 1 : 0
+          // Media mode edits the top clip: its media, or the whole frame of a precomp / region source
+          const f0 = leaf.frames?.[0]
+          const m = f0 ? mediaSize(f0.fit ?? scaling, fw, fh, f0.w ?? fw, f0.h ?? fh) : mediaSize(scaling, fw, fh, v.width || nat[0], v.height || nat[1])
           const top = clips.get(leaf.path[0])
-          if (top) rn.media.push({ clipId: top.id, uvm: mat.uniforms.uvm.value.clone(), fc: frameCentre(slice, fw, fh), m, fw, fh, t: top.transform })
+          if (top) {
+            const e = uvMatrix(slice, fw, fh, m, top.transform)
+            rn.media.push({ clipId: top.id, uvm: new THREE.Matrix3().set(e[0], e[1], e[2], e[3], e[4], e[5], 0, 0, 1), fc: frameCentre(slice, fw, fh), m, fw, fh, t: top.transform })
+          }
           const tex = isReady(el) ? this.texFor(el) : null
-          if (selClip && leaf.path.includes(selClip.id) && (!media || this.mediaRegion === r.id))
-            media = { regionId: r.id, clipId: selClip.id, fc: frameCentre(slice, fw, fh), m, t: selClip.transform, tex }
+          const own = selClip && (top?.id === selClip.id || (!f0 && leaf.path.includes(selClip.id)))
+          if (selClip && own && (!media || this.mediaRegion === r.id))
+            media = { regionId: r.id, clipId: selClip.id, fc: frameCentre(slice, fw, fh), m, t: selClip.transform, tex: f0 ? null : tex }
           if (!tex) { mesh.visible = false; busy = true; continue }
           mat.uniforms.tex.value = tex
           mat.uniforms.wrap.value = 0

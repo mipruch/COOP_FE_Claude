@@ -34,7 +34,7 @@ export const KIND_LABEL: Record<EntityRef['kind'], string> = {
 
 export function sourceName(doc: ProjectDoc, s: SourceRef | null | undefined): string {
   if (!s) return '—'
-  const e = s.kind === 'asset' ? byId(doc.assets, s.id) : s.kind === 'playlist' ? byId(doc.playlists, s.id) : byId(doc.timelines, s.id)
+  const e = s.kind === 'asset' ? byId(doc.assets, s.id) : s.kind === 'playlist' ? byId(doc.playlists, s.id) : s.kind === 'region' ? byId(doc.regions, s.id) : byId(doc.timelines, s.id)
   return e?.name ?? 'Missing source'
 }
 export const targetName = (doc: ProjectDoc, t: TargetRef) =>
@@ -93,6 +93,7 @@ export function deleteEntity(doc: ProjectDoc, ref: EntityRef): string {
       doc.mappings = doc.mappings.filter((m) => m.regionId !== id)
       for (const g of doc.groups) g.regionIds = g.regionIds.filter((r) => r !== id)
       clearTargets(doc, (t) => t.kind === 'region' && t.id === id)
+      clearSourceRefs(doc, (s) => s.kind === 'region' && s.id === id) // its output used as a clip elsewhere
       return 'region'
     case 'group':
       for (const r of doc.regions) if (r.groupId === id) r.groupId = null

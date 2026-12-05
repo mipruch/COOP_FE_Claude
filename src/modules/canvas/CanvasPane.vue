@@ -39,7 +39,7 @@ function shortWarn(s: RegionSignal | undefined): string {
   if (!s) return 'Not live yet'
   const off = s.warnings.find((w) => / is (offline|booting)$/.test(w))
   if (off) return off.replace(/ is (offline|booting)$/, ' $1')
-  if (!s.outputs.length) return 'Not mapped'
+  if (!s.outputs.length) return s.usedBy.length ? '' : 'Not mapped'
   if (!s.hasContent) return 'No content'
   return s.warnings[0] ?? 'Not live'
 }
@@ -55,7 +55,9 @@ const labels = computed<Label[]>(() => {
   }
   for (const r of d.regions) {
     const s = sig[r.id]
-    out.push({ key: `region:${r.id}`, id: r.id, ref: { kind: 'region', id: r.id }, name: r.name, kind: '', member: !!r.groupId, live: !!s?.live, warn: s?.live ? '' : shortWarn(s) })
+    // a region whose output is used on others (a virtual display) says where it is shown
+    const on = !s?.outputs.length && s?.usedBy.length ? `shown on ${s.usedBy.map((id) => byId(d.regions, id)?.name).join(', ')}` : ''
+    out.push({ key: `region:${r.id}`, id: r.id, ref: { kind: 'region', id: r.id }, name: r.name, kind: on, member: !!r.groupId, live: !!s?.live, warn: s?.live ? '' : shortWarn(s) })
   }
   return out
 })

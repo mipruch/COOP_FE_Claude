@@ -3,6 +3,7 @@
 import type {
   Asset, AssetVersion, Clip, Id, PCStatus, Playlist, ProjectDoc, Region, SourceRef, Timeline, Transform, BlendMode,
 } from './model'
+import type { LeafFrame } from './place'
 
 export const IMAGE_HOLD = 10 // default seconds for a still in a sequence
 export const MAX_DEPTH = 8
@@ -34,6 +35,15 @@ export function sourceDuration(doc: ProjectDoc, src: SourceRef, stack: Id[] = []
   if (src.kind === 'playlist') {
     const p = byId(doc.playlists, src.id)
     return p ? p.items.reduce((s, it) => s + itemDuration(doc, it, [...stack, src.id]), 0) : 0
+  }
+  if (src.kind === 'region') {
+    // a live output has no end: as long as what feeds it now (clip default length, loop marks)
+    const next = [...stack, src.id]
+    return Math.max(0, ...(regionFeeds(doc)[src.id] ?? []).map((f) => {
+      if (f.via === 'feed') return sourceDuration(doc, f.source, next)
+      const tl = byId(doc.timelines, f.timelineId)
+      return tl ? timelineLength(tl) : 0
+    }))
   }
   const t = byId(doc.timelines, src.id)
   return t ? timelineLength(t) : 0
@@ -88,13 +98,20 @@ export interface Leaf {
   /** chain of clip ids from the outermost timeline down (for selection / highlighting) */
   path: Id[]
   missing: boolean
+  /** nested frames between the region and the media (precomp clips, region sources), outermost first */
+  frames?: LeafFrame[]
+  /** transport driving this leaf when it differs from the region's own (a region source's feed) */
+  transport?: string
+  /** decoder slot shared with the region it comes from (a region source shows that region's very frames) */
+  slot?: string
 }
 
 /**
  * Flatten `src` at time `t` into leaf media, bottom → top.
  * Nested timelines ignore their layers' own targets (precomp semantics).
+ * A region source is live: it shows what the region shows now on its own transports (`clock`), not at `t`.
  */
-export function resolveLeaves(doc: ProjectDoc, src: SourceRef, t: number, stack: Id[] = [], path: Id[] = []): Leaf[] {
+export function resolveLeaves(doc: ProjectDoc, src: SourceRef, t: number, stack: Id[] = [], path: Id[] = [], clock?: ClockFn): Leaf[] {
   if (stack.includes(src.id) || stack.length > MAX_DEPTH) return []
   if (src.kind === 'asset') {
     const a = byId(doc.assets, src.id)
@@ -107,14 +124,41 @@ export function resolveLeaves(doc: ProjectDoc, src: SourceRef, t: number, stack:
     const p = byId(doc.playlists, src.id)
     if (!p) return []
     const at = playlistItemAt(doc, p, t, stack)
-    return at ? resolveLeaves(doc, at.item.source, at.local, [...stack, p.id], [...path, at.item.id]) : []
+    return at ? resolveLeaves(doc, at.item.source, at.local, [...stack, p.id], [...path, at.item.id], clock) : []
+  }
+  if (src.kind === 'region') {
+    const r = byId(doc.regions, src.id)
+    if (!r) return []
+    const out: Leaf[] = []
+    for (const f of regionFeeds(doc)[r.id] ?? []) {
+      const sub = f.groupId ? groupSubFrame(doc, r, f.groupId) : null
+      for (const leaf of feedLeaves(doc, r.id, f, clock ?? (() => t), [...stack, r.id], [])) {
+        out.push({
+          ...leaf,
+          path: [...path, ...leaf.path],
+          frames: [{ w: r.width, h: r.height, t: null, scaling: r.scaling }, ...(sub ? [sub] : []), ...(leaf.frames ?? [])],
+          transport: leaf.transport ?? feedTransport(f, r.id),
+          slot: leaf.slot ?? `${f.groupId ?? r.id}:${leaf.path.join('>') || leaf.assetId}`,
+        })
+      }
+    }
+    return out
   }
   const tl = byId(doc.timelines, src.id)
-  return tl ? timelineLeaves(doc, tl, t, null, [...stack, tl.id], path) : []
+  return tl ? timelineLeaves(doc, tl, t, null, [...stack, tl.id], path, clock) : []
+}
+
+/** a grouped region's share of its group's content frame, as a frame inside the region (ponytail: member scale ignored) */
+function groupSubFrame(doc: ProjectDoc, r: Region, groupId: Id): LeafFrame | null {
+  const g = byId(doc.groups, groupId), fr = groupFrame(doc, groupId)
+  const q = fr.rects.find((x) => x.regionId === r.id)
+  if (!g || !q) return null
+  const pos = { x: fr.width / 2 - (q.x + q.w / 2), y: q.y + q.h / 2 - fr.height / 2, z: 0 }
+  return { w: fr.width, h: fr.height, fit: 'original', scaling: g.scaling, t: { pos, rot: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } } }
 }
 
 /** leaves of a timeline; `layerFilter` restricts to some layers (top-level routing) */
-export function timelineLeaves(doc: ProjectDoc, tl: Timeline, t: number, layerFilter: ((layerId: Id) => boolean) | null, stack: Id[] = [tl.id], path: Id[] = []): Leaf[] {
+export function timelineLeaves(doc: ProjectDoc, tl: Timeline, t: number, layerFilter: ((layerId: Id) => boolean) | null, stack: Id[] = [tl.id], path: Id[] = [], clock?: ClockFn): Leaf[] {
   const out: Leaf[] = []
   // layers[0] is the top row → iterate bottom-up so later leaves draw on top
   for (let li = tl.layers.length - 1; li >= 0; li--) {
@@ -123,12 +167,17 @@ export function timelineLeaves(doc: ProjectDoc, tl: Timeline, t: number, layerFi
     for (const c of tl.clips) {
       if (c.layerId !== layer.id || t < c.start || t >= clipEnd(c)) continue
       const st = clipSourceTime(c, t, sourceDuration(doc, c.source, stack))
-      for (const leaf of resolveLeaves(doc, c.source, st, stack, [...path, c.id])) {
+      for (const leaf of resolveLeaves(doc, c.source, st, stack, [...path, c.id], clock)) {
+        // the clip transform places its media; a precomp's (timeline / region) whole frame instead
+        const fr = leaf.frames ?? []
+        const place = c.source.kind === 'region' && fr.length ? { frames: [{ ...fr[0], t: c.transform }, ...fr.slice(1)] }
+          : !leaf.transform && !fr.length ? { transform: c.transform }
+          : { frames: [{ w: null, h: null, t: c.transform, scaling: null }, ...fr] }
         out.push({
           ...leaf,
           opacity: leaf.opacity * c.opacity * layer.opacity,
           blend: c.blend !== 'normal' ? c.blend : leaf.blend,
-          transform: leaf.transform ?? c.transform,
+          ...place,
           volume: leaf.volume * c.volume * layer.volume,
         })
       }
@@ -139,7 +188,7 @@ export function timelineLeaves(doc: ProjectDoc, tl: Timeline, t: number, layerFi
 
 /** true if putting `src` inside timeline `containerId` would create a cycle */
 export function wouldCycle(doc: ProjectDoc, containerId: Id, src: SourceRef, seen: Id[] = []): boolean {
-  if (src.kind === 'asset') return false
+  if (src.kind === 'asset' || src.kind === 'region') return false // region loops: see regionLoops
   if (src.id === containerId) return true
   if (seen.includes(src.id)) return false
   const next = [...seen, src.id]
@@ -157,11 +206,62 @@ export function assetsOf(doc: ProjectDoc, src: SourceRef, seen: Id[] = []): Set<
   if (src.kind === 'asset') return s.add(src.id)
   if (seen.includes(src.id)) return s
   const next = [...seen, src.id]
-  const kids: SourceRef[] = src.kind === 'playlist'
-    ? byId(doc.playlists, src.id)?.items.map((i) => i.source) ?? []
-    : byId(doc.timelines, src.id)?.clips.map((c) => c.source) ?? []
-  for (const k of kids) for (const a of assetsOf(doc, k, next)) s.add(a)
+  for (const k of childSources(doc, src)) for (const a of assetsOf(doc, k, next)) s.add(a)
   return s
+}
+
+/** what a source is made of, one level down (a region: what feeds it) */
+function childSources(doc: ProjectDoc, src: SourceRef, feeds?: Record<Id, RegionFeed[]>): SourceRef[] {
+  if (src.kind === 'asset') return []
+  if (src.kind === 'playlist') return byId(doc.playlists, src.id)?.items.map((i) => i.source) ?? []
+  if (src.kind === 'timeline') return byId(doc.timelines, src.id)?.clips.map((c) => c.source) ?? []
+  return regionContent(doc, (feeds ?? regionFeeds(doc))[src.id] ?? [])
+}
+/** sources a region's feeds put on it (direct feeds, clips on the layers routed to it) */
+export function regionContent(doc: ProjectDoc, feeds: RegionFeed[]): SourceRef[] {
+  return feeds.flatMap((f) => f.via === 'feed' ? [f.source] : byId(doc.timelines, f.timelineId)?.clips.filter((c) => f.layerIds.includes(c.layerId)).map((c) => c.source) ?? [])
+}
+
+/** regions whose output `src` shows (deep through precomps, not into those regions) */
+function regionRefs(doc: ProjectDoc, src: SourceRef, out = new Set<Id>(), seen: Id[] = []): Set<Id> {
+  if (src.kind === 'region') return out.add(src.id)
+  if (seen.includes(src.id)) return out
+  for (const k of childSources(doc, src)) regionRefs(doc, k, out, [...seen, src.id])
+  return out
+}
+
+/** region → the regions whose output it shows (one level: region sources in what feeds it) */
+export function regionDeps(doc: ProjectDoc, feeds = regionFeeds(doc)): Map<Id, Set<Id>> {
+  return new Map(doc.regions.map((r) => {
+    const s = new Set<Id>()
+    for (const src of regionContent(doc, feeds[r.id] ?? [])) regionRefs(doc, src, s)
+    return [r.id, s]
+  }))
+}
+
+/** true if a clip of `src` on layer `layerId` of timeline `tlId` would make some region show its own output */
+export function wouldLoopRegion(doc: ProjectDoc, tlId: Id, layerId: Id | null, src: SourceRef): boolean {
+  if (src.kind !== 'region' && !regionRefs(doc, src).size) return false
+  const probe = { id: '__probe', layerId: layerId ?? '', source: src } as Clip
+  const next = { ...doc, timelines: doc.timelines.map((t) => (t.id === tlId ? { ...t, clips: [...t.clips, probe] } : t)) }
+  const before = regionLoops(doc)
+  return [...regionLoops(next)].some((r) => !before.has(r))
+}
+
+/** regions that end up showing their own output (a region source inside what feeds it): they render without it */
+export function regionLoops(doc: ProjectDoc, deps = regionDeps(doc)): Set<Id> {
+  const loops = new Set<Id>()
+  for (const r of doc.regions) {
+    const todo = [...(deps.get(r.id) ?? [])], seen = new Set<Id>()
+    while (todo.length) {
+      const x = todo.pop()!
+      if (x === r.id) { loops.add(r.id); break }
+      if (seen.has(x)) continue
+      seen.add(x)
+      todo.push(...(deps.get(x) ?? []))
+    }
+  }
+  return loops
 }
 
 // ---------- routing: which content reaches which region ----------
@@ -197,22 +297,26 @@ export function regionFeeds(doc: ProjectDoc): Record<Id, RegionFeed[]> {
 
 export type ClockFn = (kind: 'timeline' | 'playlist' | 'asset' | 'region', id: Id) => number
 
+/** transport (rt.play key) a feed of region `rid` runs on: its timeline / playlist, or the region's own loop for an asset */
+export const feedTransport = (f: RegionFeed, rid: Id) =>
+  f.via === 'layer' ? `timeline:${f.timelineId}` : f.source.kind === 'asset' || f.source.kind === 'region' ? `region:${f.groupId ?? rid}` : `${f.source.kind}:${f.source.id}`
+
+/** leaves one feed puts on a region right now */
+function feedLeaves(doc: ProjectDoc, regionId: Id, f: RegionFeed, clock: ClockFn, stack: Id[], path: Id[]): Leaf[] {
+  if (f.via === 'feed') {
+    const src = f.source
+    const t = src.kind === 'asset' || src.kind === 'region' ? clock('region', f.groupId ?? regionId) : clock(src.kind, src.id)
+    // a directly-fed asset loops on its region
+    const d = src.kind === 'asset' ? sourceDuration(doc, src) : 0
+    return resolveLeaves(doc, src, d ? t % d : t, stack, path, clock)
+  }
+  const tl = byId(doc.timelines, f.timelineId)
+  return tl ? timelineLeaves(doc, tl, clock('timeline', tl.id), (lid) => f.layerIds.includes(lid), [...stack, tl.id], path, clock) : []
+}
+
 /** what a region shows right now: leaves + the horizontal slice when it is part of a spanning group */
 export function regionStack(doc: ProjectDoc, regionId: Id, clock: ClockFn, feeds = regionFeeds(doc)): Leaf[] {
-  const out: Leaf[] = []
-  for (const f of feeds[regionId] ?? []) {
-    if (f.via === 'feed') {
-      const t = f.source.kind === 'asset' ? clock('region', f.groupId ?? regionId) : clock(f.source.kind, f.source.id)
-      const src = f.source
-      // a directly-fed asset loops on its region
-      const d = src.kind === 'asset' ? sourceDuration(doc, src) : 0
-      out.push(...resolveLeaves(doc, src, d ? t % d : t))
-    } else {
-      const tl = byId(doc.timelines, f.timelineId)
-      if (tl) out.push(...timelineLeaves(doc, tl, clock('timeline', tl.id), (lid) => f.layerIds.includes(lid)))
-    }
-  }
-  return out
+  return (feeds[regionId] ?? []).flatMap((f) => feedLeaves(doc, regionId, f, clock, [regionId], []))
 }
 
 // ---------- group geometry (UC6/7): members may sit anywhere in 2D, even overlapping (projection blending) ----------
@@ -267,6 +371,8 @@ export interface RegionSignal {
   hasContent: boolean
   warnings: string[]
   feeds: RegionFeed[]
+  /** regions that show this region's output (it is used as a source there) */
+  usedBy: Id[]
 }
 export interface Signal {
   regions: Record<Id, RegionSignal>
@@ -281,6 +387,9 @@ export function resolveSignal(doc: ProjectDoc, pcStatus: (pcId: Id) => PCStatus)
   const regions: Record<Id, RegionSignal> = {}
   const outputs: Record<Id, Id[]> = {}
   const assetPCs: Record<Id, Set<Id>> = {}
+  const deps = regionDeps(doc, feeds)
+  const loops = regionLoops(doc, deps)
+  const usedBy = (id: Id) => doc.regions.filter((w) => w.id !== id && deps.get(w.id)?.has(id)).map((w) => w.id)
 
   for (const m of doc.mappings) (outputs[m.outputId] ??= []).push(m.regionId)
 
@@ -292,7 +401,10 @@ export function resolveSignal(doc: ProjectDoc, pcStatus: (pcId: Id) => PCStatus)
       const s = pcStatus(m.pcId)
       return s === 'online' || s === 'warning'
     })
-    if (!maps.length) warnings.push('Not mapped to any output')
+    // a region used as a source (a virtual display) needs no output of its own
+    const shownOn = usedBy(r.id)
+    if (!maps.length && !shownOn.length) warnings.push('Not mapped to any output')
+    if (loops.has(r.id)) warnings.push('Shows its own output (feedback loop) – that clip stays empty')
     for (const m of maps) {
       const pc = byId(doc.pcs, m.pcId)
       const o = pc?.outputs.find((x) => x.id === m.outputId)
@@ -304,15 +416,9 @@ export function resolveSignal(doc: ProjectDoc, pcStatus: (pcId: Id) => PCStatus)
     if (f.length > 1 && f.some((x) => x.via === 'feed') && f.some((x) => x.via === 'layer')) warnings.push('Fed both directly and by a timeline layer')
     // which assets reach this region → its PCs need them
     const used = new Set<Id>()
-    for (const x of f) {
-      if (x.via === 'feed') for (const a of assetsOf(doc, x.source)) used.add(a)
-      else {
-        const tl = byId(doc.timelines, x.timelineId)
-        for (const c of tl?.clips ?? []) if (x.layerIds.includes(c.layerId)) for (const a of assetsOf(doc, c.source)) used.add(a)
-      }
-    }
+    for (const src of regionContent(doc, f)) for (const a of assetsOf(doc, src)) used.add(a)
     for (const a of used) for (const m of maps) (assetPCs[a] ??= new Set()).add(m.pcId)
-    regions[r.id] = { outputs: maps.map((m) => ({ pcId: m.pcId, outputId: m.outputId, mappingId: m.id })), live: online.length > 0 && f.length > 0, hasContent: f.length > 0, warnings, feeds: f }
+    regions[r.id] = { outputs: maps.map((m) => ({ pcId: m.pcId, outputId: m.outputId, mappingId: m.id })), live: online.length > 0 && f.length > 0, hasContent: f.length > 0, warnings, feeds: f, usedBy: shownOn }
   }
   return { regions, outputs, assetPCs: Object.fromEntries(Object.entries(assetPCs).map(([k, v]) => [k, [...v]])) }
 }

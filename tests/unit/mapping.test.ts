@@ -1,8 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { seedProject } from '../../src/core/seed'
-import { autoLayout, buildEdges, buildNodes, canConnect, dragCrop, feedText, leafRect, mismatchOf, outsideOf, signalPath, targetNode, thumbSize } from '../../src/modules/mapping/graph'
-import { FULL, uvMatrix } from '../../src/modules/canvas/math'
-import { identity } from '../../src/core/model'
+import { autoLayout, buildEdges, buildNodes, canConnect, dragCrop, feedText, mismatchOf, outsideOf, signalPath, targetNode, thumbSize } from '../../src/modules/mapping/graph'
 
 const online = () => 'online' as const
 
@@ -34,21 +32,6 @@ describe('thumbnails', () => {
     expect(thumbSize(1920, 1080, 136, 136)).toEqual({ w: 136, h: 77 })
     expect(thumbSize(3840, 1080, 138, 104)).toEqual({ w: 138, h: 39 })
     expect(thumbSize(1920, 3240, 206, 150)).toEqual({ w: 89, h: 150 }) // a vertical 1×3 stack
-  })
-  test('leafRect places media like the Canvas (scaling, clip transform)', () => {
-    // fit: Full HD media in a portrait 1920×3240 frame is letterboxed in the middle
-    expect(leafRect('fit', 1920, 3240, 1920, 1080, null)).toEqual({ cx: 960, cy: 1620, w: 1920, h: 1080, rot: -0 })
-    expect(leafRect('fill', 1920, 3240, 1920, 1080, null)).toMatchObject({ w: 5760, h: 3240 })
-    // a moved / rotated / scaled clip: the media's top-right corner must land where uvMatrix samples media uv (1, 1)
-    const t = identity(); t.pos = { x: 100, y: 50, z: 0 }; t.rot.z = 30; t.scale = { x: 0.5, y: 0.8, z: 1 }
-    const fw = 1920, fh = 1080
-    const q = leafRect('fit', fw, fh, 1920, 1080, t)
-    const [x, y] = [q.w / 2, -q.h / 2] // top-right in media px, y down
-    const X = q.cx + x * Math.cos(q.rot) - y * Math.sin(q.rot), Y = q.cy + x * Math.sin(q.rot) + y * Math.cos(q.rot)
-    const m = uvMatrix(FULL, fw, fh, { w: 1920, h: 1080 }, t)
-    const u = X / fw, v = 1 - Y / fh
-    expect(m[0] * u + m[1] * v + m[2]).toBeCloseTo(1)
-    expect(m[3] * u + m[4] * v + m[5]).toBeCloseTo(1)
   })
 })
 

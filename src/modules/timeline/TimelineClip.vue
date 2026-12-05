@@ -2,7 +2,7 @@
 // One clip box (Figma 78:1361 "Clip Body"). Pure view: pointer handling lives in TimelinePane
 // (event delegation via data-clip / data-edge), so a drag never re-renders the clips.
 import { computed } from 'vue'
-import { AudioLines, Film, Image, ImageOff, ListVideo, Clapperboard, Repeat, ArrowLeftRight } from 'lucide-vue-next'
+import { AudioLines, Film, Image, ImageOff, ListVideo, Clapperboard, Repeat, ArrowLeftRight, MonitorPlay } from 'lucide-vue-next'
 import type { Clip } from '@/core/model'
 import { SOURCE_COLORS } from '@/core/model'
 import { clipLength } from '@/core/resolve'
@@ -11,12 +11,12 @@ import { thumbFor } from '@/core/thumbs'
 import EntityMenu from '@/ui/EntityMenu.vue'
 import { PAD } from './state'
 
-export type ClipLook = 'video' | 'audio' | 'image' | 'playlist' | 'timeline' | 'missing'
+export type ClipLook = 'video' | 'audio' | 'image' | 'playlist' | 'timeline' | 'region' | 'missing'
 const p = defineProps<{ clip: Clip; pps: number; top: number; look: ClipLook; selected: boolean; locked: boolean; hidden: boolean; url?: string; srcDur: number }>()
 
 const width = computed(() => Math.max(4, clipLength(p.clip) * p.pps))
-const icon = computed(() => ({ video: Film, audio: AudioLines, image: Image, playlist: ListVideo, timeline: Clapperboard, missing: ImageOff })[p.look])
-const bg = computed(() => (p.look === 'missing' ? 'var(--color-danger)' : SOURCE_COLORS[p.look === 'playlist' || p.look === 'timeline' ? p.look : 'asset']))
+const icon = computed(() => ({ video: Film, audio: AudioLines, image: Image, playlist: ListVideo, timeline: Clapperboard, region: MonitorPlay, missing: ImageOff })[p.look])
+const bg = computed(() => (p.look === 'missing' ? 'var(--color-danger)' : SOURCE_COLORS[p.look === 'playlist' || p.look === 'timeline' || p.look === 'region' ? p.look : 'asset']))
 const thumb = computed(() => (p.look === 'video' || p.look === 'image' ? thumbFor(p.url) : undefined))
 const wave = computed(() => {
   if (p.look !== 'audio') return ''
@@ -26,19 +26,21 @@ const wave = computed(() => {
 /** source-loop boundaries (loop / ping-pong repeats), px from the clip's left edge */
 const repeats = computed(() => {
   const c = p.clip
-  if (c.mode === 'once' || p.srcDur <= 0) return []
+  if (c.mode === 'once' || p.srcDur <= 0 || p.look === 'region') return [] // a live output does not repeat
   const out: number[] = []
   for (let k = Math.floor(c.in / p.srcDur) + 1; k * p.srcDur < c.out && out.length < 200; k++) out.push(((k * p.srcDur - c.in) / c.speed) * p.pps)
   return out
 })
-const title = computed(() => (p.look === 'missing' ? `${p.clip.name} — source missing (deleted from the library)` : p.look === 'playlist' || p.look === 'timeline' ? `${p.clip.name} — double-click to open` : p.clip.name))
+const title = computed(() => (p.look === 'missing' ? `${p.clip.name} — source missing (deleted from the library)`
+  : p.look === 'region' ? `${p.clip.name} — live output of the region (what it shows right now); double-click to show the region`
+  : p.look === 'playlist' || p.look === 'timeline' ? `${p.clip.name} — double-click to open` : p.clip.name))
 </script>
 
 <template>
   <EntityMenu :entity="{ kind: 'clip', id: clip.id }">
     <div :data-testid="`clip-${clip.id}`" :data-clip="clip.id" :title="title" :data-selected="selected || undefined" :data-look="look"
       :class="['tl-clip group absolute flex h-12 items-center overflow-hidden rounded-sm border border-white/10',
-        look === 'timeline' ? 'text-black' : 'text-fg',
+        look === 'timeline' || look === 'region' ? 'text-black' : 'text-fg',
         selected ? 'outline-[1.5px] outline-white outline-offset-0 z-[2]' : 'hover:border-white/30',
         locked ? 'cursor-not-allowed' : 'cursor-grab active:cursor-grabbing', hidden && 'opacity-40']"
       :style="{ left: PAD + clip.start * pps + 'px', top: top + 8 + 'px', width: width + 'px', background: bg }">
@@ -52,7 +54,8 @@ const title = computed(() => (p.look === 'missing' ? `${p.clip.name} — source 
       <div class="pointer-events-none relative flex min-w-0 items-center gap-2 px-2.5">
         <component :is="icon" :size="14" class="shrink-0" />
         <span class="truncate text-md font-strong">{{ clip.name }}</span>
-        <component :is="clip.mode === 'loop' ? Repeat : ArrowLeftRight" v-if="clip.mode !== 'once'" :size="10" class="shrink-0 opacity-70" />
+        <span v-if="look === 'region'" class="shrink-0 rounded-xs bg-black/15 px-1 text-sm font-strong">LIVE OUTPUT</span>
+        <component :is="clip.mode === 'loop' ? Repeat : ArrowLeftRight" v-else-if="clip.mode !== 'once'" :size="10" class="shrink-0 opacity-70" />
         <span v-if="clip.speed !== 1" class="shrink-0 text-sm opacity-70">{{ clip.speed }}×</span>
       </div>
       <template v-if="!locked">
