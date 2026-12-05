@@ -17,8 +17,9 @@ const DUPLICABLE: EntityKind[] = ['asset', 'timeline', 'playlist', 'clip', 'play
 export function targets(ctx: CommandCtx, kinds?: EntityKind[]): EntityRef[] {
   const t = ctx.target
   if (!t || (kinds && !kinds.includes(t.kind))) return []
-  const sel = ctx.selection.filter((s) => s.kind === t.kind)
-  return sel.some((s) => s.id === t.id) ? sel : [t]
+  // the whole selection when the target is part of it (mixed kinds too, e.g. Ctrl+A in Timelines & Playlists)
+  const sel = ctx.selection.filter((s) => !kinds || kinds.includes(s.kind))
+  return sel.some((s) => s.kind === t.kind && s.id === t.id) ? sel : [t]
 }
 
 export function registerCoreCommands() {
@@ -90,9 +91,9 @@ export function registerCoreCommands() {
       when: (c) => !!c.target && DUPLICABLE.includes(c.target.kind),
       run: (c) => {
         const ts = targets(c, DUPLICABLE)
-        const ids: string[] = []
-        pj.commit(`Duplicate ${ts.length > 1 ? ts.length + ' items' : findEntity(pj.doc, ts[0])?.name}`, (d) => { for (const t of ts) { const id = duplicateEntity(d, t); if (id) ids.push(id) } })
-        if (ids.length) rt.select({ kind: ts[0].kind, id: ids[ids.length - 1] })
+        const made: EntityRef[] = []
+        pj.commit(`Duplicate ${ts.length > 1 ? ts.length + ' items' : findEntity(pj.doc, ts[0])?.name}`, (d) => { for (const t of ts) { const id = duplicateEntity(d, t); if (id) made.push({ kind: t.kind, id }) } })
+        if (made.length) { rt.select(null); for (const r of made) rt.select(r, 'add') } // the copies become the selection
       },
     },
     {
@@ -101,7 +102,7 @@ export function registerCoreCommands() {
       run: async (c) => {
         const ts = targets(c)
         if (!ts.length) return
-        const name = ts.length > 1 ? `${ts.length} ${KIND_LABEL[ts[0].kind].toLowerCase()}s` : findEntity(pj.doc, ts[0])?.name ?? KIND_LABEL[ts[0].kind]
+        const name = ts.length > 1 ? (ts.every((x) => x.kind === ts[0].kind) ? `${ts.length} ${KIND_LABEL[ts[0].kind].toLowerCase()}s` : `${ts.length} items`) : findEntity(pj.doc, ts[0])?.name ?? KIND_LABEL[ts[0].kind]
         // a folder takes its contents with it: ask first when it is not empty
         const inside = ts.filter((t) => t.kind === 'folder').flatMap((t) => folderItems(pj.doc, t.id))
         if (inside.length && !(await confirm(`Delete ${name} and everything in it?`, `${inside.length} item${inside.length > 1 ? 's' : ''} inside will be deleted too: ${inside.slice(0, 5).map((r) => findEntity(pj.doc, r)?.name).join(', ')}${inside.length > 5 ? '…' : ''}. You can undo this.`, 'Delete', true))) return

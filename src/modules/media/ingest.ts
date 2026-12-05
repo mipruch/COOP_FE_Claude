@@ -3,7 +3,7 @@ import { ALL_FORMATS, BlobSource, Input } from 'mediabunny'
 import { reactive } from 'vue'
 import type { AssetKind, AssetVersion, Id, TranscodeJob } from '@/core/model'
 import { uid } from '@/core/model'
-import { byId, currentVersion, fmtTime } from '@/core/resolve'
+import { byId, currentVersion, fmtTC } from '@/core/resolve'
 import { blobEntry, registerFile } from '@/core/media'
 import { thumbFor } from '@/core/thumbs'
 import { useProject } from '@/core/store/project'
@@ -229,12 +229,13 @@ export async function askRipple(assetId: Id, oldDur: number, newDur: number): Pr
   const items = affectedItems(pj.doc, assetId)
   if (!clips.length && !items.length) return 'shift'
   const delta = newDur - oldDur
-  const d = `${delta > 0 ? '+' : '−'}${fmtTime(Math.abs(delta))}`
+  const fps = currentVersion(a)?.fps || 25 // the media's own frame rate
+  const d = `${delta > 0 ? '+' : '−'}${fmtTC(Math.abs(delta), fps)}`
   const c = await choose({
     title: `The new version is ${delta > 0 ? 'longer' : 'shorter'} (${d})`,
-    body: `${a.name} was ${fmtTime(oldDur)}, the new file is ${fmtTime(newDur)}. ${clips.length ? `${clips.length} clip${clips.length > 1 ? 's play' : ' plays'} it to the end:` : 'It is used here:'}`,
+    body: `${a.name} was ${fmtTC(oldDur, fps)}, the new file is ${fmtTC(newDur, fps)}. ${clips.length ? `${clips.length} clip${clips.length > 1 ? 's play' : ' plays'} it to the end:` : 'It is used here:'}`,
     list: [
-      ...clips.map((x) => `${x.timelineName} · ${x.clip.name} (at ${fmtTime(x.clip.start)})`),
+      ...clips.map((x) => `${x.timelineName} · ${x.clip.name} (at ${fmtTC(x.clip.start, byId(pj.doc.timelines, x.timelineId)?.fps)})`),
       ...items.map((x) => `${x.playlist.name} · playlist item (follows the new length)`),
     ],
     tone: 'warning', testid: 'replace-version',

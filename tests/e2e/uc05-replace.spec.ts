@@ -23,9 +23,9 @@ test('shorter version, "Shift following clips", then Take to Live', async ({ pag
   await boot(page)
   await replaceIntroInPreview(page, 'logo.webm') // 20 s instead of 42 s
   const dlg = page.getByTestId('replace-version')
-  await expect(dlg).toContainText('The new version is shorter (−00:22)')
-  await expect(dlg).toContainText('Main Show · Intro – Main (at 00:00)')
-  await expect(dlg).toContainText('Rehearsal · Intro_Black_Hall.mov (at 00:20)')
+  await expect(dlg).toContainText(/The new version is shorter \(−00:00:22:\d\d\)/)
+  await expect(dlg).toContainText('Main Show · Intro – Main (at 00:00:00:00)')
+  await expect(dlg).toContainText('Rehearsal · Intro_Black_Hall.mov (at 00:00:20:00)')
   await expect(dlg).toContainText('Lobby Loop · playlist item (follows the new length)')
   await dlg.getByTestId('dialog-shift').click()
 
@@ -58,7 +58,7 @@ test('longer version: Shift makes room, Keep cannot grow into the next clip; Can
   await boot(page)
   await replaceIntroInPreview(page, 'ocean.webm') // 64 s
   const dlg = page.getByTestId('replace-version')
-  await expect(dlg).toContainText('The new version is longer (+00:22)')
+  await expect(dlg).toContainText(/The new version is longer \(\+00:00:22:\d\d\)/)
   await dlg.getByTestId('dialog-cancel').click()
   await expect(toast(page, 'Version not replaced')).toBeVisible()
   await poll(page, (c) => c.pj.doc.assets.find((a) => a.id === 'a_intro')!.versions.length).toBe(3)
@@ -76,7 +76,7 @@ test('longer version: Shift makes room, Keep cannot grow into the next clip; Can
   await dlg.getByTestId('dialog-shift').click() // 64 → 42 s is "shorter" again
   await poll(page, (c) => c.pj.doc.assets.find((a) => a.id === 'a_intro')!.currentVersion).toBe(3)
   await page.getByTestId('asset-latest').click()
-  await expect(dlg).toContainText('longer (+00:22)')
+  await expect(dlg).toContainText(/longer \(\+00:00:22:\d\d\)/)
   await dlg.getByTestId('dialog-shift').click()
   await poll(page, (c) => c.pj.doc.assets.find((a) => a.id === 'a_intro')!.currentVersion).toBe(4)
   expect(await layer1(page, 'doc')).toEqual({ intro: [0, 64], forest: [64, 71] })

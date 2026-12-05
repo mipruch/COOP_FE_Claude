@@ -2,7 +2,7 @@
 // Answers explain the state and PROPOSE actions as chips; nothing here executes anything
 // (transparent automation, thesis ch. 5.3 / 6.7.8). Pure: runs under `bun test`.
 import type { DistributionEntry, EntityKind, EntityRef, Id, PCRuntime, PCStatus, ProjectDoc, SourceRef } from '@/core/model'
-import { activeClipsAt, assetDuration, byId, fmtTime, playlistItemAt, resolveSignal, type ClockFn } from '@/core/resolve'
+import { activeClipsAt, assetDuration, byId, fmtTC, playlistItemAt, resolveSignal, type ClockFn } from '@/core/resolve'
 import { findEntity, KIND_LABEL, setFeed, sourceName, targetName } from '@/core/entities'
 
 export interface AskState {
@@ -219,7 +219,7 @@ function describeFeeds(s: AskState, regionIds: Id[]) {
       if (s.clock) {
         const t = s.clock('timeline', tl.id)
         const clips = activeClipsAt(tl, t).filter((c) => f.layerIds.includes(c.layerId)).map((c) => c.name)
-        now = clips.length ? ` – now ${list(clips)} at ${fmtTime(t)}` : ` – nothing on ${layers.length > 1 ? 'these layers' : 'this layer'} at ${fmtTime(t)}`
+        now = clips.length ? ` – now ${list(clips)} at ${fmtTC(t, tl.fps)}` : ` – nothing on ${layers.length > 1 ? 'these layers' : 'this layer'} at ${fmtTC(t, tl.fps)}`
       }
       parts.push(`timeline ${tl.name}, ${layers.length > 1 ? 'layers' : 'layer'} ${list(layers)}${now}`)
     }
@@ -279,7 +279,7 @@ export function whereAnswer(s: AskState, src: SourceRef): Answer {
   }
   for (const t of d.timelines) for (const c of t.clips) if (same(c.source)) {
     const l = t.layers.find((x) => x.id === c.layerId)
-    places.push(`${t.name} › ${l?.name ?? 'layer'} at ${fmtTime(c.start)} → ${l?.target ? targetName(d, l.target) : 'not routed to any region'}`)
+    places.push(`${t.name} › ${l?.name ?? 'layer'} at ${fmtTC(c.start, t.fps)} → ${l?.target ? targetName(d, l.target) : 'not routed to any region'}`)
     if (l?.target) firstTarget ??= l.target
   }
   for (const p of d.playlists) if (p.items.some((i) => same(i.source))) places.push(`the playlist ${p.name}`)
@@ -344,7 +344,7 @@ export function playlistAnswer(s: AskState, q: string): Answer {
   for (let i = 2; d.playlists.some((p) => p.name === name); i++) name = `${f.name} Playlist ${i}`
   const total = assets.reduce((t, a) => t + assetDuration(a), 0)
   return {
-    text: `I can create a looping playlist “${name}” with ${plural(assets.length, 'item')} (${fmtTime(total)}): ${list(assets.map((a) => a.name))}. It won’t play anywhere until you send it to a region. Nothing has been created yet.`,
+    text: `I can create a looping playlist “${name}” with ${plural(assets.length, 'item')} (${fmtTC(total)}): ${list(assets.map((a) => a.name))}. It won’t play anywhere until you send it to a region. Nothing has been created yet.`,
     card: { title: name, badge: { tone: 'accent', label: 'Proposal' } },
     actions: [{ label: 'Create playlist', command: 'assistant.createPlaylist', args: { name, assetIds: assets.map((a) => a.id) } }],
   }
