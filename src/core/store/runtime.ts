@@ -6,6 +6,7 @@ import type {
   DistributionEntry, EntityRef, Id, PCRuntime, PlayState, TranscodeJob, WorkspaceId,
 } from '../model'
 import { seedDistribution, seedRuntimePCs, seedTranscodeJobs } from '../seed'
+import { useProject } from './project'
 
 export type ToastKind = 'info' | 'success' | 'warning' | 'error'
 export interface Toast {
@@ -93,7 +94,9 @@ export const useRuntime = defineStore('runtime', () => {
 
   // ----- derived status -----
   const pcCounts = computed(() => {
-    const vals = Object.values(pcs)
+    // only PCs that still exist in the project (a deleted PC keeps its runtime entry so undo brings it back as it was)
+    const ids = new Set(useProject().doc.pcs.map((p) => p.id))
+    const vals = Object.entries(pcs).filter(([id]) => ids.has(id)).map(([, v]) => v)
     return {
       total: vals.length,
       online: vals.filter((p) => p.status === 'online').length,
