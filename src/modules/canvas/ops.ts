@@ -1,10 +1,10 @@
 // Canvas document operations. Pure (doc in, doc mutated) so they run inside `pj.commit` and under bun:test.
-import type { Id, ProjectDoc, SourceRef, Transform } from '@/core/model'
+import type { EntityRef, Id, ProjectDoc, SourceRef, Transform } from '@/core/model'
 import { identity, uid, vec3 } from '@/core/model'
 import { byId, sourceDuration, IMAGE_HOLD } from '@/core/resolve'
 import { setLayerTarget, sourceName, type RouteChange } from '@/core/entities'
 import { insertClip } from '@/modules/timeline/ops'
-import { groupPoses, placeRightOf, PX, worldPose } from './math'
+import { groupPoses, placeRightOf, PX, unionBox, worldPose, type Box2 } from './math'
 
 const W = 1920, H = 1080
 const EYE = 1.6 // default centre height of a new surface (m)
@@ -17,17 +17,47 @@ export function regionWorld(doc: ProjectDoc, id: Id): Transform | null {
   return g ? worldPose(g.pose, r.pose) : r.pose
 }
 
-/** top-level items as {x, w} (metres, rotation ignored like the Front 2D board) */
-function topLevel(doc: ProjectDoc) {
-  const items = doc.regions.filter((r) => !r.groupId).map((r) => ({ x: r.pose.pos.x, w: (r.width / PX) * r.pose.scale.x }))
-  for (const g of doc.groups) {
-    const ms = g.regionIds.map((id) => byId(doc.regions, id)).filter((r) => !!r)
-    if (!ms.length) { items.push({ x: g.pose.pos.x, w: 0 }); continue }
-    const lo = Math.min(...ms.map((m) => m.pose.pos.x - m.width / PX / 2)), hi = Math.max(...ms.map((m) => m.pose.pos.x + m.width / PX / 2))
-    items.push({ x: g.pose.pos.x + (lo + hi) / 2, w: hi - lo })
+/**
+ * An object's rect in its parent's space (metres, y up; rotation ignored like the Front 2D board):
+ * a region in its group (or on the board), a group = its members' bounding box on the board.
+ */
+export function localRect(doc: ProjectDoc, ref: EntityRef): Box2 | null {
+  if (ref.kind === 'region') {
+    const r = byId(doc.regions, ref.id)
+    if (!r) return null
+    const hw = ((r.width / PX) * Math.abs(r.pose.scale.x || 1)) / 2, hh = ((r.height / PX) * Math.abs(r.pose.scale.y || 1)) / 2
+    return { minX: r.pose.pos.x - hw, maxX: r.pose.pos.x + hw, minY: r.pose.pos.y - hh, maxY: r.pose.pos.y + hh }
   }
-  return items
+  const g = ref.kind === 'group' ? byId(doc.groups, ref.id) : undefined
+  if (!g) return null
+  const b = membersBox(doc, g.id), p = g.pose.pos, s = g.pose.scale
+  return b ? { minX: p.x + b.minX * s.x, maxX: p.x + b.maxX * s.x, minY: p.y + b.minY * s.y, maxY: p.y + b.maxY * s.y } : { minX: p.x, maxX: p.x, minY: p.y, maxY: p.y }
 }
+/** bounding box of a group's members in group space (null when empty); `skip` leaves members out */
+export function membersBox(doc: ProjectDoc, groupId: Id, skip: Id[] = []): Box2 | null {
+  return unionBox(doc.regions.filter((r) => r.groupId === groupId && !skip.includes(r.id)).map((r) => localRect(doc, { kind: 'region', id: r.id })!))
+}
+
+/**
+ * What objects being moved snap to (rects in their parent's space): the other top-level regions and groups,
+ * or – for group members – the sibling members and their bounding box (the group's box without the movers).
+ */
+export function snapTargets(doc: ProjectDoc, moving: EntityRef[]): Box2[] {
+  const ids = moving.map((r) => r.id)
+  const gid = moving[0]?.kind === 'region' ? byId(doc.regions, moving[0].id)?.groupId : null
+  if (gid) {
+    const sib = doc.regions.filter((r) => r.groupId === gid && !ids.includes(r.id)).map((r) => localRect(doc, { kind: 'region', id: r.id })!)
+    const box = membersBox(doc, gid, ids)
+    return box ? [...sib, box] : sib
+  }
+  return [
+    ...doc.regions.filter((r) => !r.groupId && !ids.includes(r.id)).map((r): EntityRef => ({ kind: 'region', id: r.id })),
+    ...doc.groups.filter((g) => !ids.includes(g.id)).map((g): EntityRef => ({ kind: 'group', id: g.id })),
+  ].map((r) => localRect(doc, r)!)
+}
+
+/** top-level items as {x, w} (metres, rotation ignored like the Front 2D board) */
+const topLevel = (doc: ProjectDoc) => snapTargets(doc, []).map((b) => ({ x: (b.minX + b.maxX) / 2, w: b.maxX - b.minX }))
 
 const nextName = (names: string[], base: string) => {
   let n = 1
@@ -35,14 +65,14 @@ const nextName = (names: string[], base: string) => {
   return `${base} ${n}`
 }
 
-/** a new 1920×1080 region right of everything (or appended to the right end of `groupId`) */
+/** a new 1920×1080 region right of everything (or in `groupId`: right of its members' bounding box, top-aligned) */
 export function addRegion(doc: ProjectDoc, groupId?: Id | null): Id {
   const id = uid('r')
   const g = groupId ? byId(doc.groups, groupId) : undefined
   const pose = identity()
   if (g) {
-    const ms = g.regionIds.map((rid) => byId(doc.regions, rid)).filter((r) => !!r)
-    pose.pos.x = placeRightOf(ms.map((m) => ({ x: m.pose.pos.x, w: m.width / PX })), W / PX, 0)
+    const b = membersBox(doc, g.id)
+    if (b) pose.pos = vec3(b.maxX + W / PX / 2, b.maxY - H / PX / 2, 0)
     g.regionIds.push(id)
   } else {
     pose.pos = vec3(placeRightOf(topLevel(doc), W / PX), EYE, 0)

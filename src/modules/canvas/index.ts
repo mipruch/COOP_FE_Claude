@@ -15,12 +15,14 @@ const groupable = (c: CommandCtx) => (c.target?.kind === 'region' ? targets(c, [
 export function register() {
   const pj = useProject()
   const rt = useRuntime()
+  /** Live output locks regions: region-changing canvas commands are off while it shows (media stays editable) */
+  const free = () => !ui.live
   const toolCmd = (tool: typeof ui.tool, key: string, title: string, icon: typeof Move) =>
     ({ id: `canvas.tool.${tool}`, title: `Canvas gizmo: ${title}`, group: 'View' as const, icon, shortcut: key, scope: 'canvas', hidden: true, run: () => { ui.tool = tool } })
 
   defineCommands([
     {
-      id: 'canvas.addRegion', title: 'Add region', hint: 'Canvas', group: 'Mapping', icon: Plus,
+      id: 'canvas.addRegion', title: 'Add region', hint: 'Canvas', group: 'Mapping', icon: Plus, when: free,
       run: () => {
         let id: Id = ''
         pj.commit('Add region', (d) => { id = addRegion(d) })
@@ -30,7 +32,7 @@ export function register() {
     },
     {
       id: 'canvas.addRegionToGroup', title: 'Add region to group', group: 'Mapping', icon: Plus, contexts: ['group'], menuSection: 2, hidden: true,
-      when: (c) => c.target?.kind === 'group',
+      when: (c) => free() && c.target?.kind === 'group',
       run: (c) => {
         let id: Id = ''
         pj.commit(`Add region to ${byId(pj.doc.groups, c.target!.id)?.name}`, (d) => { id = addRegion(d, c.target!.id) })
@@ -38,7 +40,7 @@ export function register() {
       },
     },
     {
-      id: 'canvas.addDisplay', title: 'Add display', hint: 'Canvas', group: 'Devices', icon: Monitor,
+      id: 'canvas.addDisplay', title: 'Add display', hint: 'Canvas', group: 'Devices', icon: Monitor, when: free,
       run: () => {
         let id: Id = ''
         pj.commit('Add display', (d) => { id = addDisplay(d) })
@@ -48,7 +50,7 @@ export function register() {
     },
     {
       id: 'canvas.group', title: (c) => `Group ${groupable(c).length} regions`, group: 'Mapping', icon: Group, shortcut: 'mod+g', contexts: ['region'], menuSection: 2,
-      when: (c) => groupable(c).length >= 2,
+      when: (c) => free() && groupable(c).length >= 2,
       run: (c) => {
         const ids = groupable(c).map((r) => r.id)
         let gid: Id | null = null
@@ -60,7 +62,7 @@ export function register() {
     },
     {
       id: 'canvas.ungroup', title: 'Ungroup', group: 'Mapping', icon: Ungroup, shortcut: 'mod+shift+g', contexts: ['group'], menuSection: 2,
-      when: (c) => c.target?.kind === 'group',
+      when: (c) => free() && c.target?.kind === 'group',
       run: (c) => {
         const g = byId(pj.doc.groups, c.target!.id)
         if (!g) return

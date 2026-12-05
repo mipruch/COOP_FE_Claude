@@ -34,6 +34,42 @@ export function placeRightOf(items: { x: number; w: number }[], w: number, gap =
   return Math.max(...items.map((i) => i.x + i.w / 2)) + gap + w / 2
 }
 
+export const unionBox = (bs: Box2[]): Box2 | null => bs.length
+  ? { minX: Math.min(...bs.map((b) => b.minX)), minY: Math.min(...bs.map((b) => b.minY)), maxX: Math.max(...bs.map((b) => b.maxX)), maxY: Math.max(...bs.map((b) => b.maxY)) }
+  : null
+export const shiftBox = (b: Box2, dx: number, dy: number): Box2 => ({ minX: b.minX + dx, maxX: b.maxX + dx, minY: b.minY + dy, maxY: b.maxY + dy })
+
+/** a snap guide line: `axis` 'x' = vertical line at x = `at` spanning y `from`..`to`; 'y' = horizontal */
+export interface Guide { axis: 'x' | 'y'; at: number; from: number; to: number }
+/**
+ * Snap a moving rect: its edges and centre line up with the nearest edge / centre of `others` within `tol`
+ * (independently per axis). Returns the correction and the guide lines to draw (y up, any unit).
+ */
+export function snapRect(r: Box2, others: Box2[], tol: number): { dx: number; dy: number; guides: Guide[] } {
+  const xs = (b: Box2) => [b.minX, (b.minX + b.maxX) / 2, b.maxX], ys = (b: Box2) => [b.minY, (b.minY + b.maxY) / 2, b.maxY]
+  const best = (key: (b: Box2) => number[]) => {
+    let out: { d: number; at: number } | null = null
+    for (const o of others) for (const at of key(o)) for (const v of key(r)) {
+      const d = at - v
+      if (Math.abs(d) <= tol && (!out || Math.abs(d) < Math.abs(out.d))) out = { d, at }
+    }
+    return out
+  }
+  const bx = best(xs), by = best(ys)
+  const m = shiftBox(r, bx?.d ?? 0, by?.d ?? 0)
+  const guides: Guide[] = []
+  const near = (a: number, b: number) => Math.abs(a - b) < 1e-9
+  if (bx) {
+    const hit = others.filter((o) => xs(o).some((v) => near(v, bx.at)))
+    guides.push({ axis: 'x', at: bx.at, from: Math.min(m.minY, ...hit.map((o) => o.minY)), to: Math.max(m.maxY, ...hit.map((o) => o.maxY)) })
+  }
+  if (by) {
+    const hit = others.filter((o) => ys(o).some((v) => near(v, by.at)))
+    guides.push({ axis: 'y', at: by.at, from: Math.min(m.minX, ...hit.map((o) => o.minX)), to: Math.max(m.maxX, ...hit.map((o) => o.maxX)) })
+  }
+  return { dx: bx?.d ?? 0, dy: by?.d ?? 0, guides }
+}
+
 // ---------- poses ----------
 const tmpE = new Euler()
 export function poseMatrix(p: Transform): Matrix4 {
@@ -53,8 +89,8 @@ export function matrixPose(m: Matrix4): Transform {
 
 /**
  * Group regions without moving them (UC6). `worlds` are the members' world poses.
- * The group sits at the members' centre (oriented like them when they agree); members are returned
- * in left→right order (which defines the spanning slices, see resolve.groupSlice).
+ * The group sits at the members' centre (oriented like them when they agree). Members come back in
+ * reading order (left→right, then top→bottom) for lists only: slices follow the real 2D layout (resolve.groupSlice).
  */
 export function groupPoses(worlds: { id: string; pose: Transform }[]): { group: Transform; members: { id: string; pose: Transform }[] } {
   const c = new Vector3()
@@ -68,7 +104,7 @@ export function groupPoses(worlds: { id: string; pose: Transform }[]): { group: 
   const group: Transform = { pos: { x: r6(c.x), y: r6(c.y), z: r6(c.z) }, rot: { ...rot }, scale: { x: 1, y: 1, z: 1 } }
   const inv = poseMatrix(group).invert()
   const members = worlds.map((w) => ({ id: w.id, pose: matrixPose(inv.clone().multiply(poseMatrix(w.pose))) }))
-  members.sort((a, b) => a.pose.pos.x - b.pose.pos.x)
+  members.sort((a, b) => a.pose.pos.x - b.pose.pos.x || b.pose.pos.y - a.pose.pos.y)
   return { group, members }
 }
 

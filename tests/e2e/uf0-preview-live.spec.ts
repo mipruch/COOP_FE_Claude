@@ -81,7 +81,7 @@ test('Canvas: Preview badge while changes are pending, Live output shows the liv
 
   // Live output: the badge flips, editing is disabled, the new region is not on the live outputs
   await page.getByTestId('canvas-live-output').click()
-  await expect(page.getByTestId('canvas-live-badge')).toContainText('LIVE OUTPUT · read-only')
+  await expect(page.getByTestId('canvas-live-badge')).toContainText('LIVE OUTPUT · media edits go on air')
   await expect(badge).toHaveCount(0)
   await expect(page.getByTestId('canvas-add-region')).toBeDisabled()
   await expect(page.getByTestId(`canvas-label-${rid}`)).toHaveCount(0)

@@ -7,17 +7,21 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { TransformControls } from 'three/addons/controls/TransformControls.js'
 import { toRaw } from 'vue'
 import type { BlendMode, EntityRef, Id, ProjectDoc, Transform } from '@/core/model'
-import { byId, currentVersion, groupSize, groupSlice, regionFeeds, regionStack, type RegionFeed } from '@/core/resolve'
+import { byId, currentVersion, groupFrame, groupOverlaps, groupSlice, regionFeeds, regionStack, type RegionFeed } from '@/core/resolve'
 import { acquire, isReady, sync } from '@/core/videoPool'
 import { versionUrl } from '@/core/media'
 import { useClockFn } from '@/core/clock'
 import { useRuntime } from '@/core/store/runtime'
 import { useProject } from '@/core/store/project'
-import { fitDistance, fitOrtho, frameCentre, FULL, mediaSize, PX, uvMatrix, zoomAt, type Slice, type View2D } from './math'
+import { fitDistance, fitOrtho, frameCentre, FULL, mediaSize, PX, shiftBox, snapRect, unionBox, uvMatrix, zoomAt, type Box2, type Guide, type Slice, type View2D } from './math'
+import { localRect, membersBox, snapTargets } from './ops'
 import { ui } from './state'
 
+/** what is under the pointer: a region / group / display (Regions mode) or a clip's media on a region (Media mode) */
 export interface Hit { ref: EntityRef; regionId?: Id }
 type Media = HTMLVideoElement | HTMLImageElement
+/** a clip's media on a region: surface UV → media UV, frame centre (region-local m), placed and frame size (px), the clip transform */
+interface ClipMedia { clipId: Id; uvm: THREE.Matrix3; fc: { x: number; y: number }; m: { w: number; h: number }; fw: number; fh: number; t: Transform }
 
 const FOV = 40
 const DEG = Math.PI / 180
@@ -65,10 +69,10 @@ function canvasTexture(w: number, h: number, draw: (g: CanvasRenderingContext2D)
   return new THREE.CanvasTexture(c)
 }
 
-interface RNode { node: THREE.Group; surf: THREE.Group; body: THREE.Mesh; outline: THREE.LineLoop; leaves: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>[]; ph: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>; text: THREE.Mesh; w: number; h: number; clips: Id[]; seen: boolean }
-interface GNode { node: THREE.Group; outline: THREE.LineLoop; box: THREE.Box3; seen: boolean }
+interface RNode { node: THREE.Group; surf: THREE.Group; body: THREE.Mesh; outline: THREE.LineLoop; leaves: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>[]; text: THREE.Mesh; w: number; h: number; clips: Id[]; media: ClipMedia[]; seen: boolean }
+interface GNode { node: THREE.Group; outline: THREE.LineLoop; box: THREE.Box3; blends: { zone: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>; text: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial> }[]; seen: boolean }
 interface DNode { node: THREE.Group; body: THREE.Mesh; edges: THREE.LineSegments; frustum: THREE.LineSegments; key: string; seen: boolean }
-interface MediaTarget { regionId: Id; clipId: Id; fc: { x: number; y: number }; m: { w: number; h: number }; t: Transform; tex: THREE.Texture }
+interface MediaTarget { regionId: Id; clipId: Id; fc: { x: number; y: number }; m: { w: number; h: number }; t: Transform; tex: THREE.Texture | null }
 
 export class CanvasEngine {
   readonly renderer: THREE.WebGLRenderer
@@ -110,13 +114,26 @@ export class CanvasEngine {
     g.strokeStyle = `#${this.c.danger.getHexString()}`; g.lineWidth = 10
     for (let i = -64; i < 128; i += 32) { g.beginPath(); g.moveTo(i, 64); g.lineTo(i + 64, 0); g.stroke() }
   })
-  private checker = canvasTexture(64, 64, (g) => {
-    g.fillStyle = '#141414'; g.fillRect(0, 0, 64, 64); g.fillStyle = '#1d1d1d'; g.fillRect(0, 0, 32, 32); g.fillRect(32, 32, 32, 32)
+  // projection blend zones of overlapping group members: light diagonal hatch
+  private blendHatch = canvasTexture(64, 64, (g) => {
+    g.fillStyle = 'rgba(255,255,255,0.10)'; g.fillRect(0, 0, 64, 64)
+    g.strokeStyle = 'rgba(255,255,255,0.55)'; g.lineWidth = 6
+    for (let i = -64; i < 128; i += 32) { g.beginPath(); g.moveTo(i, 64); g.lineTo(i + 64, 0); g.stroke() }
   })
-  private label = (text: string) => canvasTexture(512, 96, (g) => {
+  private label = (text: string, pill = false) => canvasTexture(512, 96, (g) => {
     g.font = '500 44px -apple-system, "SF Pro Text", Inter, system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'
-    g.fillStyle = `#${this.c.fgMuted.getHexString()}`; g.fillText(text, 256, 48)
+    if (pill) { const w = g.measureText(text).width + 40; g.fillStyle = 'rgba(0,0,0,0.7)'; g.beginPath(); g.roundRect(256 - w / 2, 14, w, 68, 12); g.fill() }
+    g.fillStyle = `#${(pill ? this.c.fg : this.c.fgMuted).getHexString()}`; g.fillText(text, 256, 48)
   })
+  private blendLabels = new Map<string, THREE.MeshBasicMaterial>()
+  /** texts of the blend labels drawn last frame (dev helper) */
+  blendTexts: string[] = []
+  private hoverLine = new THREE.LineLoop(this.loop, new THREE.LineBasicMaterial({ transparent: true, depthTest: false }))
+  private guideLines = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ transparent: true, depthTest: false }))
+  /** body drag in progress (see moveStart) */
+  private mv: { refs: EntityRef[]; clip?: { id: Id; t0: { x: number; y: number } }; parent: THREE.Object3D; plane: THREE.Plane; p0: THREE.Vector3; starts: THREE.Vector3[]; rect: Box2 | null; others: Box2[]; commit: { key: string; at?: number } } | null = null
+  /** ⌘/Ctrl held: no snapping (set by the pane from pointer events) */
+  noSnap = false
   private noContent = new THREE.MeshBasicMaterial({ map: Object.assign(this.label('No content'), { colorSpace: THREE.SRGBColorSpace }), transparent: true, depthWrite: false })
   private missing = new THREE.MeshBasicMaterial({ map: Object.assign(this.label('Missing source'), { colorSpace: THREE.SRGBColorSpace }), transparent: true, depthWrite: false })
   // Media-mode gizmo target: a proxy at the media rect, with a ghost of the whole media (overflow shown dimmed)
@@ -124,7 +141,7 @@ export class CanvasEngine {
   private ghost = new THREE.Mesh(this.plane, contentMaterial())
   private ghostLine = new THREE.LineLoop(this.loop, new THREE.LineBasicMaterial({ color: 0xffffff }))
   private media: MediaTarget | null = null
-  private drag: { serial: number; w: number; h: number; scale: THREE.Vector3; tScale: { x: number; y: number }; proxyScale: THREE.Vector3 } | null = null
+  private drag: { commit: { key: string; at?: number }; w: number; h: number; scale: THREE.Vector3; tScale: { x: number; y: number }; proxyScale: THREE.Vector3 } | null = null
   private dragSerial = 0
   private anim: { t0: number; dur: number; apply: (k: number) => void; end?: () => void } | null = null
   private raf = 0
@@ -165,6 +182,9 @@ export class CanvasEngine {
     this.ghost.material.uniforms.opacity.value = 0.3
     this.ghostLine.position.z = 0.006
     this.proxy.add(this.ghost, this.ghostLine)
+    this.hoverLine.renderOrder = 60
+    this.guideLines.renderOrder = 100
+    ;(this.guideLines.material as THREE.LineBasicMaterial).color.copy(this.c.danger)
 
     this.ro = new ResizeObserver(() => this.resize())
     this.ro.observe(host)
@@ -238,7 +258,7 @@ export class CanvasEngine {
     for (const g of doc.groups) {
       let gn = this.groups.get(g.id)
       if (!gn) {
-        gn = { node: new THREE.Group(), outline: new THREE.LineLoop(this.loop, new THREE.LineBasicMaterial({ transparent: true })), box: new THREE.Box3(), seen: true }
+        gn = { node: new THREE.Group(), outline: new THREE.LineLoop(this.loop, new THREE.LineBasicMaterial({ transparent: true })), box: new THREE.Box3(), blends: [], seen: true }
         gn.node.add(gn.outline)
         gn.node.userData.ref = { kind: 'group', id: g.id }
         this.root.add(gn.node)
@@ -275,17 +295,29 @@ export class CanvasEngine {
     for (const [id, n] of this.groups) if (!n.seen) { this.disposeTree(n.node); n.node.removeFromParent(); this.groups.delete(id) }
     this.scene.updateMatrixWorld()
     // group bounds in group-local space (outline + labels)
+    this.blendTexts = []
     for (const [gid, gn] of this.groups) {
-      gn.box.makeEmpty()
-      for (const r of doc.regions) {
-        if (r.groupId !== gid) continue
-        const p = r.pose.pos, hw = r.width / PX / 2, hh = r.height / PX / 2
-        gn.box.expandByPoint(new THREE.Vector3(p.x - hw, p.y - hh, p.z)).expandByPoint(new THREE.Vector3(p.x + hw, p.y + hh, p.z))
-      }
-      if (gn.box.isEmpty()) gn.box.set(new THREE.Vector3(), new THREE.Vector3())
+      const b = membersBox(doc, gid) ?? { minX: 0, minY: 0, maxX: 0, maxY: 0 }
+      gn.box.set(new THREE.Vector3(b.minX, b.minY, 0), new THREE.Vector3(b.maxX, b.maxY, 0))
       const c = gn.box.getCenter(new THREE.Vector3()), s = gn.box.getSize(new THREE.Vector3())
       gn.outline.position.set(c.x, c.y, c.z + 0.008)
       gn.outline.scale.set(s.x + 0.04, s.y + 0.04, 1)
+      // overlapping members blend (projection edge blending): hatch the zone, label its width
+      const ov = groupOverlaps(doc, gid)
+      ov.forEach((o, i) => {
+        const bl = gn.blends[i] ?? this.makeBlend(gn)
+        const w = o.w / PX, h = o.h / PX, text = `Blend ${Math.min(o.w, o.h)} px`
+        bl.zone.visible = bl.text.visible = true
+        bl.zone.position.set(b.minX + (o.x + o.w / 2) / PX, b.maxY - (o.y + o.h / 2) / PX, 0.005)
+        bl.zone.scale.set(w, h, 1)
+        bl.zone.material.uniforms.uvm.value.set(o.w / 60, 0, 0, 0, o.h / 60, 0, 0, 0, 1)
+        const tw = Math.min(0.8, Math.max(0.36, w))
+        bl.text.position.set(bl.zone.position.x, bl.zone.position.y, 0.0055)
+        bl.text.scale.set(tw, (tw * 96) / 512, 1)
+        bl.text.material = this.blendLabel(text)
+        this.blendTexts.push(text)
+      })
+      for (let i = ov.length; i < gn.blends.length; i++) gn.blends[i].zone.visible = gn.blends[i].text.visible = false
     }
     // projector frustums: lens → corners of the regions its output is mapped to
     for (const d of doc.displays) {
@@ -311,19 +343,37 @@ export class CanvasEngine {
     const outline = new THREE.LineLoop(this.loop, new THREE.LineBasicMaterial({ transparent: true }))
     outline.position.z = 0.006
     outline.renderOrder = 50
-    const ph = new THREE.Mesh(this.plane, contentMaterial())
-    ph.material.uniforms.wrap.value = 1
-    ph.position.z = 0.0005
     const text = new THREE.Mesh(this.plane, this.noContent)
     text.position.z = 0.004
     text.renderOrder = 40
-    surf.add(body, ph, outline)
+    surf.add(body, outline) // no content = the black body ("No content" on top)
     node.add(surf, text)
     node.userData.ref = { kind: 'region', id }
-    const rn: RNode = { node, surf, body, outline, leaves: [], ph, text, w: 1920, h: 1080, clips: [], seen: true }
+    const rn: RNode = { node, surf, body, outline, leaves: [], text, w: 1920, h: 1080, clips: [], media: [], seen: true }
     this.root.add(node)
     this.regions.set(id, rn)
     return rn
+  }
+
+  private makeBlend(gn: GNode) {
+    const zone = new THREE.Mesh(this.plane, contentMaterial(this.blendHatch))
+    zone.material.uniforms.wrap.value = 1
+    zone.renderOrder = 45
+    const text = new THREE.Mesh(this.plane, this.blendLabel(''))
+    text.renderOrder = 46
+    gn.node.add(zone, text)
+    const bl = { zone, text }
+    gn.blends.push(bl)
+    return bl
+  }
+  private blendLabel(text: string) {
+    let m = this.blendLabels.get(text)
+    if (!m) {
+      m = new THREE.MeshBasicMaterial({ map: Object.assign(this.label(text, true), { colorSpace: THREE.SRGBColorSpace }), transparent: true, depthWrite: false })
+      m.userData.shared = true
+      this.blendLabels.set(text, m)
+    }
+    return m
   }
 
   private makeDisplay(id: Id, kind: string, w: number, h: number, key: string): DNode {
@@ -405,21 +455,24 @@ export class CanvasEngine {
     const feeds = regionFeeds(doc)
     const used = new Set<Media>()
     const sel = this.rt.primary
-    const selClip = ui.mode === 'media' && sel?.kind === 'clip' ? doc.timelines.flatMap((t) => t.clips).find((c) => c.id === sel.id) : undefined
+    const clips = new Map(doc.timelines.flatMap((t) => t.clips).map((c) => [c.id, c]))
+    const selClip = ui.mode === 'media' && sel?.kind === 'clip' ? clips.get(sel.id) : undefined
     let media: MediaTarget | null = null
     let busy = false
     for (const r of doc.regions) {
       const rn = this.regions.get(r.id)!
       let n = 0, missing = false
       rn.clips = []
+      rn.media = []
       for (const f of feeds[r.id] ?? []) {
         const g = f.groupId ? byId(doc.groups, f.groupId) : undefined
         let slice: Slice = FULL, fw = r.width, fh = r.height
+        // a group's content frame is its members' bounding box (any 2D layout); each member shows its part of it
         const s = g && groupSlice(doc, r.id)
         if (g && s) {
-          const gs = groupSize(doc, g.id)
-          fw = gs.width; fh = gs.height
-          slice = { u0: s.u0, u1: s.u1, v0: s.v0, v1: s.v1 }
+          const gf = groupFrame(doc, g.id)
+          fw = gf.width; fh = gf.height
+          slice = s
         }
         const scaling = g?.scaling ?? r.scaling
         const playing = !!play[this.transportKey(f, r.id)]?.playing
@@ -431,7 +484,7 @@ export class CanvasEngine {
           const mesh = this.leafMesh(rn, n++)
           const mat = mesh.material
           mesh.visible = true
-          if (leaf.path[0] && doc.timelines.some((t) => t.clips.some((c) => c.id === leaf.path[0]))) rn.clips.unshift(leaf.path[0])
+          if (clips.has(leaf.path[0])) rn.clips.unshift(leaf.path[0])
           if (leaf.missing || !url || !v) {
             missing = true
             mat.uniforms.tex.value = this.hatch
@@ -444,25 +497,25 @@ export class CanvasEngine {
           const el = acquire(url, `cv:${g?.id ?? r.id}:${leaf.path.join('>') || leaf.assetId}`, asset!.kind === 'image' ? 'image' : undefined)
           used.add(el)
           if (el instanceof HTMLVideoElement) { sync(el, leaf.time, playing); if (playing) busy = true }
-          if (!isReady(el)) { mesh.visible = false; busy = true; continue }
-          const tex = this.texFor(el)
+          // placement does not wait for the decoder: Media-mode picking / dragging work while a video (re)loads
           const nat = el instanceof HTMLVideoElement ? [el.videoWidth, el.videoHeight] : [el.naturalWidth, el.naturalHeight]
           const m = mediaSize(scaling, fw, fh, v.width || nat[0], v.height || nat[1])
           const e = uvMatrix(slice, fw, fh, m, leaf.transform)
-          mat.uniforms.tex.value = tex
-          mat.uniforms.wrap.value = 0
           mat.uniforms.uvm.value.set(e[0], e[1], e[2], e[3], e[4], e[5], 0, 0, 1)
-          mat.uniforms.opacity.value = leaf.opacity
-          setBlend(mat, leaf.blend)
+          const top = clips.get(leaf.path[0])
+          if (top) rn.media.push({ clipId: top.id, uvm: mat.uniforms.uvm.value.clone(), fc: frameCentre(slice, fw, fh), m, fw, fh, t: top.transform })
+          const tex = isReady(el) ? this.texFor(el) : null
           if (selClip && leaf.path.includes(selClip.id) && (!media || this.mediaRegion === r.id))
             media = { regionId: r.id, clipId: selClip.id, fc: frameCentre(slice, fw, fh), m, t: selClip.transform, tex }
+          if (!tex) { mesh.visible = false; busy = true; continue }
+          mat.uniforms.tex.value = tex
+          mat.uniforms.wrap.value = 0
+          mat.uniforms.opacity.value = leaf.opacity
+          setBlend(mat, leaf.blend)
         }
       }
       for (let i = n; i < rn.leaves.length; i++) rn.leaves[i].visible = false
       const shown = rn.leaves.some((l) => l.visible)
-      rn.ph.visible = !shown
-      rn.ph.material.uniforms.tex.value = this.checker
-      rn.ph.material.uniforms.uvm.value.set(r.width / 270, 0, 0, 0, r.height / 270, 0, 0, 0, 1)
       rn.text.visible = !shown || missing
       rn.text.material = missing ? this.missing : this.noContent
     }
@@ -509,6 +562,17 @@ export class CanvasEngine {
       else if (hov === k) set(mat, this.c.fg)
       else set(mat, this.c.fgMuted, 0.6)
     }
+    // Media mode hover: outline of the media under the pointer (its full placed rect)
+    const hc = this.hover?.ref.kind === 'clip' ? this.hover : null
+    const hrn = hc?.regionId ? this.regions.get(hc.regionId) : undefined
+    const hmd = hrn?.media.find((m) => m.clipId === hc!.ref.id)
+    this.hoverLine.visible = !!hmd
+    if (hrn && hmd) {
+      if (this.hoverLine.parent !== hrn.node) hrn.node.add(this.hoverLine)
+      placeMedia(this.hoverLine, hmd.fc, hmd.m, hmd.t)
+      this.hoverLine.position.z = 0.007
+      set(this.hoverLine.material as THREE.LineBasicMaterial, this.c.fg, 0.9)
+    }
     return ident.size > 0
   }
 
@@ -516,8 +580,9 @@ export class CanvasEngine {
   private syncGizmo() {
     const p = this.rt.primary
     let obj: THREE.Object3D | null = null
-    const editable = !ui.live && !this.anim
-    if (editable && ui.mode === 'regions' && p) {
+    // Live output locks regions (no gizmo) but media stays editable – those edits go on air
+    const editable = !this.anim
+    if (editable && !ui.live && ui.mode === 'regions' && p) {
       if (p.kind === 'region') obj = this.regions.get(p.id)?.node ?? null
       else if (p.kind === 'group') obj = this.groups.get(p.id)?.node ?? null
       else if (p.kind === 'display' && this.view === '3d') obj = this.displays.get(p.id)?.node ?? null
@@ -527,12 +592,9 @@ export class CanvasEngine {
       const rn = this.regions.get(m.regionId)!
       if (this.proxy.parent !== rn.node) rn.node.add(this.proxy)
       this.proxy.visible = true
-      if (this.tc.object !== this.proxy || !this.drag) {
-        this.proxy.position.set(m.fc.x + m.t.pos.x / PX, m.fc.y + m.t.pos.y / PX, 0)
-        this.proxy.rotation.set(0, 0, m.t.rot.z * DEG)
-        this.proxy.scale.set((m.m.w * m.t.scale.x) / PX || 1e-3, (m.m.h * m.t.scale.y) / PX || 1e-3, 1)
-      }
+      if (this.tc.object !== this.proxy || !this.drag) placeMedia(this.proxy, m.fc, m.m, m.t)
       this.ghost.material.uniforms.tex.value = m.tex
+      this.ghost.visible = !!m.tex
       this.ghost.material.uniforms.uvm.value.identity()
       if (editable) obj = this.proxy
     } else this.proxy.visible = false
@@ -551,34 +613,52 @@ export class CanvasEngine {
   private onDragging(on: boolean) {
     this.orbit.enabled = !on && this.view === '3d' && !this.anim
     const o = this.tc.object
-    if (!on || !o) { this.drag = null; return }
+    if (!on || !o) { this.drag = null; this.showGuides(null); return }
     const ref = o.userData.ref as EntityRef | undefined
     const rn = ref?.kind === 'region' ? this.regions.get(ref.id) : undefined
-    this.drag = { serial: ++this.dragSerial, w: rn?.w ?? 0, h: rn?.h ?? 0, scale: o.scale.clone(), tScale: { x: this.media?.t.scale.x ?? 1, y: this.media?.t.scale.y ?? 1 }, proxyScale: this.proxy.scale.clone() }
+    this.drag = { commit: { key: `canvas-gizmo-${++this.dragSerial}` }, w: rn?.w ?? 0, h: rn?.h ?? 0, scale: o.scale.clone(), tScale: { x: this.media?.t.scale.x ?? 1, y: this.media?.t.scale.y ?? 1 }, proxyScale: this.proxy.scale.clone() }
     this.requestRender()
+  }
+
+  /**
+   * One undo step per drag. ponytail: the history merges a coalesce key only within 800 ms, so a slow frame or a pause
+   * mid-drag would split the drag; after such a gap its own step is undone and redone whole (drag commits are absolute).
+   */
+  private dragCommit(g: { key: string; at?: number }, label: string, fn: (d: ProjectDoc) => void, live = false) {
+    if (g.at && Date.now() - g.at > 600 && this.pj.undoLabel === label) this.pj.undo()
+    this.pj.commit(label, fn, { coalesce: g.key, live })
+    g.at = Date.now()
   }
 
   private onGizmo() {
     const o = this.tc.object, dr = this.drag
     if (!o || !dr) return
-    const key = { coalesce: `canvas-gizmo-${dr.serial}` }
+    const key = dr.commit
     const verb = ui.tool === 'translate' ? 'Move' : ui.tool === 'rotate' ? 'Rotate' : 'Scale'
     if (o === this.proxy) {
       const m = this.media
       if (!m) return
-      this.pj.commit(`${verb} media`, (d) => {
+      this.dragCommit(key, `${verb} media`, (d) => {
         const c = d.timelines.flatMap((t) => t.clips).find((x) => x.id === m.clipId)
         if (!c) return
         const t = c.transform
         t.pos.x = Math.round((o.position.x - m.fc.x) * PX); t.pos.y = Math.round((o.position.y - m.fc.y) * PX)
         t.rot.z = Math.round(new THREE.Euler().setFromQuaternion(o.quaternion).z / DEG * 10) / 10
         t.scale.x = r3((dr.tScale.x * o.scale.x) / dr.proxyScale.x); t.scale.y = r3((dr.tScale.y * o.scale.y) / dr.proxyScale.y)
-      }, key)
+      }, ui.live)
       return
     }
     const ref = o.userData.ref as EntityRef
     const two = this.view === '2d'
-    this.pj.commit(`${verb} ${ref.kind}`, (d) => {
+    if (ui.tool === 'translate' && two) {
+      // snap the gizmo move like a body drag: rect at the gizmo position vs. the neighbours
+      const doc = toRaw(this.getDoc())
+      const r0 = localRect(doc, ref), e0 = ref.kind === 'region' ? byId(doc.regions, ref.id) : byId(doc.groups, ref.id)
+      const s = r0 && e0 && !this.noSnap ? snapRect(shiftBox(r0, o.position.x - e0.pose.pos.x, o.position.y - e0.pose.pos.y), snapTargets(doc, [ref]), this.snapTol()) : null
+      if (s) { o.position.x += s.dx; o.position.y += s.dy }
+      this.showGuides(s && o.parent, s?.guides ?? [], o.position.z + 0.02)
+    }
+    this.dragCommit(key, `${verb} ${ref.kind}`, (d) => {
       const e = ref.kind === 'region' ? byId(d.regions, ref.id) : ref.kind === 'group' ? byId(d.groups, ref.id) : byId(d.displays, ref.id)
       if (!e) return
       const p = e.pose
@@ -598,17 +678,147 @@ export class CanvasEngine {
           if (!two) p.scale.z = r3(o.scale.z)
         }
       }
-    }, key)
+    })
   }
 
   // ---------- picking / projection ----------
-  pick(clientX: number, clientY: number): Hit | null {
+  private aim(clientX: number, clientY: number) {
     const r = this.renderer.domElement.getBoundingClientRect()
     this.ray.setFromCamera(new THREE.Vector2(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1), this.cam)
+  }
+  private bodyHit(clientX: number, clientY: number) {
+    this.aim(clientX, clientY)
     const objs: THREE.Object3D[] = [...this.regions.values()].map((n) => n.body)
     if (this.flat < 1) for (const d of this.displays.values()) objs.push(d.body)
-    const hit = this.ray.intersectObjects(objs, false)[0]
-    return (hit?.object.userData.hit as Hit | undefined) ?? null
+    return this.ray.intersectObjects(objs, false)[0]
+  }
+  /** the surface under a point: region (or display in 3D), whatever is shown on it */
+  pick(clientX: number, clientY: number): Hit | null {
+    return (this.bodyHit(clientX, clientY)?.object.userData.hit as Hit | undefined) ?? null
+  }
+  /** Media mode: the top-most clip whose media is drawn under the point (empty surface parts hit nothing) */
+  pickMedia(clientX: number, clientY: number): Hit | null {
+    const h = this.bodyHit(clientX, clientY)
+    const rid = (h?.object.userData.hit as Hit | undefined)?.regionId
+    const rn = rid ? this.regions.get(rid) : undefined
+    if (!rn || !h?.uv) return null
+    for (let i = rn.media.length - 1; i >= 0; i--) {
+      const md = rn.media[i]
+      const m = new THREE.Vector3(h.uv.x, h.uv.y, 1).applyMatrix3(md.uvm)
+      if (m.x >= 0 && m.x <= 1 && m.y >= 0 && m.y <= 1) return { ref: { kind: 'clip', id: md.clipId }, regionId: rid }
+    }
+    return null
+  }
+  /** clips drawn on any region right now */
+  onScreenClips(): Id[] { return [...new Set([...this.regions.values()].flatMap((n) => n.media.map((m) => m.clipId)))] }
+
+  // ---------- body drag (move without the gizmo), snapping, marquee ----------
+  private snapTol() { return (8 * this.v2.h) / this.H } // 8 screen px on the Front board
+  private showGuides(parent: THREE.Object3D | null, guides: Guide[] = [], z = 0) {
+    this.guideLines.visible = !!parent && guides.length > 0
+    if (!parent || !guides.length) return
+    if (this.guideLines.parent !== parent) parent.add(this.guideLines)
+    this.guideLines.geometry.setFromPoints(guides.flatMap((g) => g.axis === 'x'
+      ? [new THREE.Vector3(g.at, g.from, z), new THREE.Vector3(g.at, g.to, z)]
+      : [new THREE.Vector3(g.from, g.at, z), new THREE.Vector3(g.to, g.at, z)]))
+  }
+  private nodeOf(r: EntityRef) {
+    return r.kind === 'region' ? this.regions.get(r.id)?.node : r.kind === 'group' ? this.groups.get(r.id)?.node : r.kind === 'display' ? this.displays.get(r.id)?.node : undefined
+  }
+  private planeAt(clientX: number, clientY: number, plane: THREE.Plane) {
+    this.aim(clientX, clientY)
+    return this.ray.ray.intersectPlane(plane, new THREE.Vector3())
+  }
+  /**
+   * Start moving `hit` by dragging its body: a clip's media (Media mode), or a region / group / display plus the
+   * other `refs` (the selection) that share its parent. Moves happen in the object's own plane.
+   */
+  moveStart(hit: Hit, refs: EntityRef[], clientX: number, clientY: number): boolean {
+    const doc = toRaw(this.getDoc())
+    let obj: THREE.Object3D | undefined, rect: Box2 | null = null, others: Box2[] = [], starts: THREE.Vector3[] = []
+    let clip: { id: Id; t0: { x: number; y: number } } | undefined
+    if (hit.ref.kind === 'clip') {
+      const rn = hit.regionId ? this.regions.get(hit.regionId) : undefined
+      const md = rn?.media.find((m) => m.clipId === hit.ref.id)
+      if (!rn || !md) return false
+      obj = rn.node
+      clip = { id: md.clipId, t0: { x: md.t.pos.x, y: md.t.pos.y } }
+      // media snaps to its region's edges / centre and to the (group) frame
+      const c = { x: md.fc.x + md.t.pos.x / PX, y: md.fc.y + md.t.pos.y / PX }, hw = (md.m.w * md.t.scale.x) / PX / 2, hh = (md.m.h * md.t.scale.y) / PX / 2
+      rect = { minX: c.x - hw, maxX: c.x + hw, minY: c.y - hh, maxY: c.y + hh }
+      const sw = rn.w / PX / 2, sh = rn.h / PX / 2, fw = md.fw / PX / 2, fh = md.fh / PX / 2
+      others = [{ minX: -sw, maxX: sw, minY: -sh, maxY: sh }, { minX: md.fc.x - fw, maxX: md.fc.x + fw, minY: md.fc.y - fh, maxY: md.fc.y + fh }]
+    } else {
+      obj = this.nodeOf(hit.ref)
+      if (!obj?.parent) return false
+      refs = [hit.ref, ...refs.filter((r) => (r.kind !== hit.ref.kind || r.id !== hit.ref.id) && this.nodeOf(r)?.parent === obj!.parent)]
+      starts = refs.map((r) => { const p = this.nodeOf(r)!.position; return p.clone() })
+      rect = unionBox(refs.map((r) => localRect(doc, r)).filter((b): b is Box2 => !!b))
+      others = snapTargets(doc, refs)
+    }
+    obj.updateMatrixWorld()
+    const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(new THREE.Vector3(0, 0, 1).transformDirection(obj.matrixWorld), obj.getWorldPosition(new THREE.Vector3()))
+    const parent = clip ? obj : obj.parent!
+    const p = this.planeAt(clientX, clientY, plane)
+    if (!p) return false
+    this.mv = { refs, clip, parent, plane, p0: parent.worldToLocal(p), starts, rect, others, commit: { key: `canvas-move-${++this.dragSerial}` } }
+    return true
+  }
+  /** follow the pointer: `lock` = Shift (dominant axis only), `free` = ⌘/Ctrl (no snapping) */
+  moveTo(clientX: number, clientY: number, lock: boolean, free: boolean) {
+    const m = this.mv
+    const p = m && this.planeAt(clientX, clientY, m.plane)
+    if (!m || !p) return
+    const d = m.parent.worldToLocal(p).sub(m.p0)
+    const ax = Math.abs(d.x) >= Math.abs(d.y) && Math.abs(d.x) >= Math.abs(d.z) ? 'x' : Math.abs(d.y) >= Math.abs(d.z) ? 'y' : 'z'
+    if (lock) for (const k of ['x', 'y', 'z'] as const) if (k !== ax) d[k] = 0
+    const s = !free && m.rect && this.view === '2d' && this.flat === 1 ? snapRect(shiftBox(m.rect, d.x, d.y), m.others, this.snapTol()) : null
+    if (s) {
+      if (!lock || ax === 'x') d.x += s.dx
+      if (!lock || ax === 'y') d.y += s.dy
+    }
+    const z = m.clip ? 0.01 : Math.max(...m.starts.map((v) => v.z)) + 0.02
+    this.showGuides(s && m.parent, (s?.guides ?? []).filter((g) => !lock || g.axis === ax), z)
+    if (m.clip) {
+      const { id, t0 } = m.clip
+      this.dragCommit(m.commit, 'Move media', (doc) => {
+        const c = doc.timelines.flatMap((t) => t.clips).find((x) => x.id === id)
+        if (c) { c.transform.pos.x = Math.round(t0.x + d.x * PX); c.transform.pos.y = Math.round(t0.y + d.y * PX) }
+      }, ui.live)
+      return
+    }
+    const one = m.refs.length === 1 ? m.refs[0].kind : `${m.refs.length} objects`
+    this.dragCommit(m.commit, `Move ${one}`, (doc) => m.refs.forEach((r, i) => {
+      const e = r.kind === 'region' ? byId(doc.regions, r.id) : r.kind === 'group' ? byId(doc.groups, r.id) : byId(doc.displays, r.id)
+      if (e) { e.pose.pos.x = r3(m.starts[i].x + d.x); e.pose.pos.y = r3(m.starts[i].y + d.y); e.pose.pos.z = r3(m.starts[i].z + d.z) }
+    }))
+  }
+  moveEnd() { this.mv = null; this.showGuides(null); this.requestRender() }
+  /** a body drag in the 3D room pauses orbiting (left-drag) for its duration */
+  holdOrbit(hold: boolean) { this.orbit.enabled = !hold && this.view === '3d' && !this.anim && !this.drag }
+
+  /** marquee (pane px): regions / groups it touches (Regions mode) or the clips whose visible media it touches (Media mode) */
+  marquee(b: Box2, mode: 'media' | 'regions'): EntityRef[] {
+    const doc = toRaw(this.getDoc())
+    const corners = [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]]
+    const onScreen = (m: THREE.Matrix4) => unionBox(corners.map(([x, y]) => this.toScreen(new THREE.Vector3(x, y, 0).applyMatrix4(m))).filter((q) => !!q).map((q) => ({ minX: q!.x, maxX: q!.x, minY: q!.y, maxY: q!.y })))
+    const meet = (a: Box2, c: Box2) => a.minX <= c.maxX && a.maxX >= c.minX && a.minY <= c.maxY && a.maxY >= c.minY
+    const out = new Map<string, EntityRef>()
+    const o = new THREE.Object3D()
+    for (const r of doc.regions) {
+      const rn = this.regions.get(r.id)
+      const surf = rn && onScreen(rn.surf.matrixWorld)
+      if (!rn || !surf || !meet(surf, b)) continue
+      if (mode === 'regions') { out.set(r.groupId ?? r.id, r.groupId ? { kind: 'group', id: r.groupId } : { kind: 'region', id: r.id }); continue }
+      for (const md of rn.media) { // the visible part of the media: its placed rect within the surface
+        placeMedia(o, md.fc, md.m, md.t)
+        o.updateMatrix()
+        const s = onScreen(rn.node.matrixWorld.clone().multiply(o.matrix))
+        const vis = s && { minX: Math.max(s.minX, surf.minX), maxX: Math.min(s.maxX, surf.maxX), minY: Math.max(s.minY, surf.minY), maxY: Math.min(s.maxY, surf.maxY) }
+        if (vis && vis.minX <= vis.maxX && vis.minY <= vis.maxY && meet(vis, b)) out.set(md.clipId, { kind: 'clip', id: md.clipId })
+      }
+    }
+    return [...out.values()]
   }
   /** pane-relative CSS px of a world point; null behind the camera */
   toScreen(v: THREE.Vector3): { x: number; y: number } | null {
@@ -771,7 +981,7 @@ export class CanvasEngine {
       const m = x as THREE.Mesh
       if (m.geometry && m.geometry !== this.plane && m.geometry !== this.loop) m.geometry.dispose()
       const mats = m.material ? (Array.isArray(m.material) ? m.material : [m.material]) : []
-      for (const mat of mats) if (mat !== this.bodyMat && mat !== this.noContent && mat !== this.missing) mat.dispose()
+      for (const mat of mats) if (mat !== this.bodyMat && mat !== this.noContent && mat !== this.missing && !mat.userData.shared) mat.dispose()
     })
   }
   dispose() {
@@ -783,13 +993,21 @@ export class CanvasEngine {
     this.disposeTree(this.scene)
     for (const d of this.displays.values()) d.frustum.geometry.dispose()
     for (const t of this.textures.values()) t.dispose()
-    for (const t of [this.hatch, this.checker, this.noContent.map, this.missing.map]) t?.dispose()
-    for (const m of [this.bodyMat, this.noContent, this.missing]) m.dispose()
+    for (const t of [this.hatch, this.blendHatch]) t.dispose()
+    for (const m of [this.bodyMat, this.noContent, this.missing, ...this.blendLabels.values()]) { m.map?.dispose(); m.dispose() }
+    this.guideLines.geometry.dispose()
     this.plane.dispose(); this.loop.dispose(); this.grid.geometry.dispose()
     this.renderer.dispose()
     this.renderer.forceContextLoss()
     this.renderer.domElement.remove()
   }
+}
+
+/** place an object on a clip's media rect (region-local: frame centre + clip offset, rotation, placed size) */
+function placeMedia(o: THREE.Object3D, fc: { x: number; y: number }, m: { w: number; h: number }, t: Transform) {
+  o.position.set(fc.x + t.pos.x / PX, fc.y + t.pos.y / PX, 0)
+  o.rotation.set(0, 0, t.rot.z * DEG)
+  o.scale.set((m.w * t.scale.x) / PX || 1e-3, (m.h * t.scale.y) / PX || 1e-3, 1)
 }
 
 function rendererName(r: THREE.WebGLRenderer): string {

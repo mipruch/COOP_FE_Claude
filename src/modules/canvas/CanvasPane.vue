@@ -6,8 +6,10 @@ import { Group, Maximize, Monitor, Move, Plus, Radio, RotateCw, Scaling, Ungroup
 import type { EntityRef, Id, SourceRef } from '@/core/model'
 import { byId, fmtTime, resolveSignal, type RegionSignal } from '@/core/resolve'
 import { findEntity, setFeed, sourceName } from '@/core/entities'
-import { getCommand, runCommand, shortcutLabel } from '@/core/commands'
-import { dragging, hasFiles, readDrop } from '@/core/dnd'
+import { getCommand, registerSelectAll, runCommand, shortcutLabel } from '@/core/commands'
+import { dragging, hasFiles, readDrop, type DragPayload } from '@/core/dnd'
+import { setTarget } from '@/modules/timeline'
+import { timelineOfLayer } from '@/modules/timeline/state'
 import { useProject } from '@/core/store/project'
 import { useRuntime } from '@/core/store/runtime'
 import EntityMenu from '@/ui/EntityMenu.vue'
@@ -60,7 +62,7 @@ const labels = computed<Label[]>(() => {
 const memberLabelsShown = (l: Label) => {
   if (!l.member) return true
   const gid = byId(doc.value.regions, l.id)?.groupId
-  return ui.mode === 'regions' || rt.isSelected('region', l.id) || (!!gid && rt.isSelected('group', gid)) || engine?.hover?.ref.id === l.id
+  return ui.mode === 'regions' || rt.isSelected('region', l.id) || (!!gid && rt.isSelected('group', gid)) || engine?.hover?.regionId === l.id
 }
 const labelEls = new Map<string, HTMLElement>()
 const setEl = (key: string) => (el: unknown) => { if (el) labelEls.set(key, el as HTMLElement); else labelEls.delete(key) }
@@ -112,14 +114,31 @@ function place() {
   }
 }
 
-// ---------- pointer: select, hover, pan ----------
+// ---------- pointer: select, hover, move, marquee, pan ----------
+// Media mode only sees content (clips' media), Regions mode only surfaces: picking, hover, drag and marquee alike.
+// Left-drag on an object moves it (Shift: one axis, ⌘/Ctrl: no snapping); on empty space it draws a marquee.
 const space = ref(false)
 let hovering = false
+const hoverMovable = ref(false)
 function setHover(v: boolean) {
   hovering = v
-  if (!v) { space.value = false; if (engine?.hover) { engine.hover = null; engine.requestRender() } }
+  if (!v) { space.value = false; hoverMovable.value = false; if (engine?.hover) { engine.hover = null; engine.requestRender() } }
 }
-let down: { x: number; y: number; button: number; pan: boolean; gizmo: boolean } | null = null
+let down: { x: number; y: number; button: number; pan: boolean; gizmo: boolean; hit: Hit | null; act: null | 'move' | 'marquee'; base: EntityRef[] } | null = null
+const marquee = ref<{ x: number; y: number; w: number; h: number } | null>(null)
+
+const lockedMsg = () => rt.toast({ kind: 'info', title: 'Regions are locked in Live output', body: 'Media edits here go on air. Turn off Live output to edit regions.', timeout: 2500 })
+/** what the pointer is over for the current mode (null = nothing selectable there) */
+function under(e: { clientX: number; clientY: number }): Hit | null {
+  if (!engine) return null
+  return ui.mode === 'media' ? engine.pickMedia(e.clientX, e.clientY) : engine.pick(e.clientX, e.clientY)
+}
+/** what a left-drag starting here moves (Live output locks regions, so a drag there draws a marquee) */
+function movable(e: { clientX: number; clientY: number }): Hit | null {
+  const h = under(e)
+  if (!h || (ui.live && ui.mode === 'regions')) return null
+  return h.ref.kind === 'clip' ? h : { ref: resolveHit(h, false)!, regionId: h.regionId }
+}
 
 function resolveHit(hit: Hit | null, drill: boolean): EntityRef | null {
   if (!hit) return null
@@ -133,39 +152,78 @@ function resolveHit(hit: Hit | null, drill: boolean): EntityRef | null {
 }
 function select(e: PointerEvent | MouseEvent, drill = false) {
   if (!engine) return
-  const hit = engine.pick(e.clientX, e.clientY)
   const how = e.shiftKey ? 'add' : e.metaKey || e.ctrlKey ? 'toggle' : 'replace'
-  if (hit?.regionId && ui.mode === 'media' && how === 'replace') {
-    engine.mediaRegion = hit.regionId
-    const clip = engine.regionClips(hit.regionId)[0]
-    if (clip) return rt.select({ kind: 'clip', id: clip })
-  }
-  const ref = resolveHit(hit, drill)
+  const hit = under(e)
+  if (hit?.ref.kind === 'clip') engine.mediaRegion = hit.regionId ?? null
+  const ref = hit?.ref.kind === 'clip' ? hit.ref : resolveHit(hit, drill)
   if (ref) rt.select(ref, how)
   else if (how === 'replace') rt.select(null)
+}
+// in the 3D room a left-drag orbits; one that starts on a movable object moves it instead
+function onPointerDownCapture(e: PointerEvent) {
+  if (engine?.view === '3d' && e.button === 0 && !space.value && host.value?.contains(e.target as Node) && !engine.gizmoActive && movable(e)) engine.holdOrbit(true)
 }
 function onPointerDown(e: PointerEvent) {
   root.value?.focus({ preventScroll: true })
   rt.focusedPanel = 'canvas'
   const pan = e.button === 1 || (e.button === 0 && space.value)
-  down = { x: e.clientX, y: e.clientY, button: e.button, pan, gizmo: !!engine?.gizmoActive }
+  const gizmo = !!engine?.gizmoActive
+  const hit = e.button === 0 && !pan && !gizmo ? movable(e) : null
+  down = { x: e.clientX, y: e.clientY, button: e.button, pan, gizmo, hit, act: null, base: [...rt.selection] }
   if (pan && engine?.view === '2d') { e.preventDefault(); (e.target as Element).setPointerCapture?.(e.pointerId) }
+  else if (e.button === 0 && !pan && !gizmo && (hit || engine?.view === '2d')) root.value?.setPointerCapture(e.pointerId)
+}
+function startMove(e: PointerEvent, hit: Hit) {
+  if (!engine) return false
+  if (!rt.isSelected(hit.ref.kind, hit.ref.id)) rt.select(hit.ref, e.shiftKey ? 'add' : 'replace')
+  if (hit.ref.kind === 'clip') engine.mediaRegion = hit.regionId ?? null
+  const refs = hit.ref.kind === 'clip' ? [] : rt.selection.filter((s) => ['region', 'group', 'display'].includes(s.kind))
+  return engine.moveStart(hit, refs, down!.x, down!.y)
+}
+function updateMarquee(e: PointerEvent) {
+  if (!engine || !down) return
+  const r = root.value!.getBoundingClientRect()
+  const x0 = down.x - r.left, y0 = down.y - r.top, x1 = e.clientX - r.left, y1 = e.clientY - r.top
+  marquee.value = { x: Math.min(x0, x1), y: Math.min(y0, y1), w: Math.abs(x1 - x0), h: Math.abs(y1 - y0) }
+  const hits = engine.marquee({ minX: Math.min(x0, x1), maxX: Math.max(x0, x1), minY: Math.min(y0, y1), maxY: Math.max(y0, y1) }, ui.mode)
+  const base = e.shiftKey ? down.base : []
+  const next = [...base, ...hits.filter((h) => !base.some((b) => b.kind === h.kind && b.id === h.id))]
+  const key = (rs: EntityRef[]) => rs.map((r) => `${r.kind}:${r.id}`).join()
+  if (key(next) !== key(rt.selection)) rt.selection = next // only on change: selection drives Details / timeline highlights
+  if (ui.mode === 'media') engine.mediaRegion = null
 }
 let hoverRaf = 0
 function onPointerMove(e: PointerEvent) {
   if (!engine) return
+  engine.noSnap = e.metaKey || e.ctrlKey
   if (down?.pan) { engine.pan(e.movementX, e.movementY); return }
+  if (down && down.button === 0 && !down.gizmo) {
+    if (!down.act) {
+      if (Math.hypot(e.clientX - down.x, e.clientY - down.y) <= 4) return
+      if (down.hit) { if (!startMove(e, down.hit)) return; down.act = 'move' }
+      else if (engine.view === '2d') down.act = 'marquee'
+      else return
+    }
+    if (down.act === 'move') engine.moveTo(e.clientX, e.clientY, e.shiftKey, e.metaKey || e.ctrlKey)
+    else updateMarquee(e)
+    return
+  }
   if (down || hoverRaf) return
   hoverRaf = requestAnimationFrame(() => {
     hoverRaf = 0
-    const h = engine?.pick(e.clientX, e.clientY) ?? null
-    if (engine && (h?.ref.id !== engine.hover?.ref.id)) { engine.hover = h; engine.requestRender() }
+    if (!engine || down) return
+    const h = under(e)
+    hoverMovable.value = !!h && !(ui.live && ui.mode === 'regions')
+    if (h?.ref.id !== engine.hover?.ref.id || h?.regionId !== engine.hover?.regionId) { engine.hover = h; engine.requestRender() }
   })
 }
 function onPointerUp(e: PointerEvent) {
   const d = down
   down = null
-  if (!d || d.pan || d.gizmo || d.button !== 0) return
+  engine?.holdOrbit(false)
+  if (d?.act === 'move') engine?.moveEnd()
+  marquee.value = null
+  if (!d || d.act || d.pan || d.gizmo || d.button !== 0) return
   if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 4) return
   select(e)
 }
@@ -175,24 +233,33 @@ function onWheel(e: WheelEvent) {
   const r = host.value!.getBoundingClientRect()
   engine.zoomBy(e.clientX - r.left, e.clientY - r.top, Math.exp(e.deltaY * (e.ctrlKey ? 0.01 : 0.0015)))
 }
-// Space+drag pans (Figma). ponytail: while the pointer is over the canvas Space belongs to it, not to play/pause.
+// A Space tap reaches the global play/pause (timeline.play is scoped to the canvas too); holding Space arms
+// Space+drag panning (Figma). Auto-repeat while held is swallowed so a held Space doesn't toggle playback over and over.
+// ponytail: the first keydown of a Space+drag still toggles playback – the shortcut fires on keydown.
+// In Live output, region-changing keys (delete, rename, duplicate, group, cut/paste) are swallowed for regions/groups.
 function onKey(e: KeyboardEvent) {
   if (pop.open && e.key === 'Escape') { if (e.type === 'keydown') pop.open = false; e.preventDefault(); e.stopPropagation(); return }
-  if (e.code !== 'Space' || !hovering) return
   const t = e.target as HTMLElement | null
   if (t && (t.isContentEditable || ['INPUT', 'TEXTAREA'].includes(t.tagName))) return
-  e.preventDefault(); e.stopPropagation()
+  if (e.type === 'keydown' && ui.live && rt.focusedPanel === 'canvas' && rt.selection.some((s) => s.kind === 'region' || s.kind === 'group')
+    && (['Delete', 'Backspace', 'F2'].includes(e.key) || ((e.metaKey || e.ctrlKey) && ['d', 'g', 'x', 'v'].includes(e.key.toLowerCase())))) {
+    e.preventDefault(); e.stopPropagation(); lockedMsg(); return
+  }
+  if (e.code !== 'Space' || !hovering) return
+  if (e.repeat) { e.preventDefault(); e.stopPropagation() }
   space.value = e.type === 'keydown'
 }
 
-// ---------- right-click: menu for the object under the pointer ----------
+// ---------- right-click: menu for the object under the pointer (its clip in Media mode) ----------
 const menuEntity = shallowRef<EntityRef | null>(null)
 let replaying = false
 async function onContextMenu(e: MouseEvent) {
   if (replaying || !engine) return
   e.preventDefault(); e.stopPropagation()
-  const ref = resolveHit(engine.pick(e.clientX, e.clientY), false)
+  const hit = under(e)
+  const ref = hit?.ref.kind === 'clip' ? hit.ref : resolveHit(hit, false)
   if (!ref) return
+  if (ui.live && ref.kind !== 'clip') { rt.select(ref); return lockedMsg() } // regions are locked: no menu of region edits
   if (!rt.isSelected(ref.kind, ref.id)) rt.select(ref)
   menuEntity.value = ref
   await nextTick()
@@ -204,12 +271,20 @@ async function onContextMenu(e: MouseEvent) {
 
 // ---------- drop to assign (UC3) ----------
 const pop = reactive({ open: false, x: 0, y: 0, regionId: '' as Id, groupId: null as Id | null, to: 'region' as 'region' | 'group', source: null as SourceRef | null })
+// a timeline layer dragged by its header routes that layer to the region / group it is dropped on
+const layerOf = (p: DragPayload | null) => (p?.type === 'entities' && p.refs[0]?.kind === 'layer' ? p.refs[0] : null)
+/** layer drop target: like a click, a group member stands for its group (Alt: the member itself) */
+function layerTarget(e: DragEvent) {
+  const h = engine?.pick(e.clientX, e.clientY)
+  return h?.ref.kind === 'region' ? (resolveHit(h, e.altKey) as { kind: 'region' | 'group'; id: Id }) : null
+}
 function onDragOver(e: DragEvent) {
-  if (!engine || ui.live || !(dragging.value?.type === 'source' || hasFiles(e))) return
+  const layer = layerOf(dragging.value)
+  if (!engine || ui.live || !(layer || dragging.value?.type === 'source' || hasFiles(e))) return
   e.preventDefault()
   if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy'
-  const rid = engine.pick(e.clientX, e.clientY)?.regionId ?? null
-  if (rid !== engine.drop) { engine.drop = rid; engine.requestRender() }
+  const id = (layer ? layerTarget(e)?.id : engine.pick(e.clientX, e.clientY)?.regionId) ?? null
+  if (id !== engine.drop) { engine.drop = id; engine.requestRender() }
 }
 function onDragLeave(e: DragEvent) {
   if (engine && !root.value?.contains(e.relatedTarget as Node)) { engine.drop = null; engine.requestRender() }
@@ -222,6 +297,13 @@ async function onDrop(e: DragEvent) {
   engine.requestRender()
   const files = hasFiles(e) ? [...(e.dataTransfer?.files ?? [])] : []
   const payload = readDrop(e)
+  const layer = layerOf(payload)
+  if (layer) {
+    const target = layerTarget(e), tl = byId(pj.doc.timelines, layer.parentId ?? '') ?? timelineOfLayer(pj.doc, layer.id)
+    if (target && tl) setTarget(tl.id, layer.id, target)
+    else rt.toast({ kind: 'info', title: 'Drop the layer onto a region or group to route it there', timeout: 2500 })
+    return
+  }
   if (!rid) { rt.toast({ kind: 'info', title: 'Drop onto a region to assign content', timeout: 2500 }); return }
   let source: SourceRef | null = payload?.type === 'source' ? payload.source : null
   if (!source && files.length && getCommand('media.upload')) {
@@ -276,8 +358,16 @@ onMounted(() => {
   window.addEventListener('keydown', onKey, true)
   window.addEventListener('keyup', onKey, true)
   // ponytail: dev/e2e helper so tests can click objects in the WebGL canvas; one canvas pane at a time
+  // mod+A in the canvas: every region and group (Regions mode) or every clip on screen (Media mode)
+  registerSelectAll('canvas', () => ui.mode === 'regions'
+    ? [...doc.value.groups.map((g): EntityRef => ({ kind: 'group', id: g.id })), ...doc.value.regions.map((r): EntityRef => ({ kind: 'region', id: r.id }))]
+    : (engine?.onScreenClips() ?? []).map((id): EntityRef => ({ kind: 'clip', id })))
   ;(window as unknown as { __canvas?: unknown }).__canvas = {
     pick: (x: number, y: number) => engine?.pick(x, y)?.ref ?? null,
+    /** what a click selects there in the current mode */
+    target: (x: number, y: number) => under({ clientX: x, clientY: y })?.ref ?? null,
+    hover: () => engine?.hover?.ref ?? null,
+    blends: () => engine?.blendTexts ?? [],
     frameMs: () => engine?.frameMs ?? 0,
     project: (ref: EntityRef) => {
       const w = engine?.anchor(ref, 'c'), p = w && engine!.toScreen(w)
@@ -316,8 +406,8 @@ const tools = [{ id: 'translate', icon: Move, key: 'w', label: 'Move' }, { id: '
 </script>
 
 <template>
-  <div ref="root" data-testid="canvas-pane" tabindex="0" :class="['relative h-full w-full overflow-hidden bg-bg outline-none', space && 'cursor-grab']"
-    @pointerdown="onPointerDown" @pointermove="onPointerMove" @pointerup="onPointerUp" @pointerenter="setHover(true)" @pointerleave="setHover(false)"
+  <div ref="root" data-testid="canvas-pane" tabindex="0" :class="['relative h-full w-full overflow-hidden bg-bg outline-none', space ? 'cursor-grab' : hoverMovable && 'cursor-move']"
+    @pointerdown.capture="onPointerDownCapture" @pointerdown="onPointerDown" @pointermove="onPointerMove" @pointerup="onPointerUp" @pointercancel="onPointerUp" @pointerenter="setHover(true)" @pointerleave="setHover(false)"
     @dblclick="select($event, true)" @wheel="onWheel" @contextmenu.capture="onContextMenu"
     @dragover="onDragOver" @dragleave="onDragLeave" @drop="onDrop">
     <EntityMenu :entity="menuEntity ?? { kind: 'region', id: '' }" :disabled="!menuEntity">
@@ -335,13 +425,15 @@ const tools = [{ id: 'translate', icon: Move, key: 'w', label: 'Move' }, { id: '
       </div>
       <div v-for="it in identify" :key="it.key" :ref="setEl(it.key)" data-testid="canvas-identify"
         class="absolute left-0 top-0 flex size-20 items-center justify-center rounded-md border-2 border-warning bg-bg/70 font-strong text-warning" style="font-size: 48px">{{ it.n }}</div>
+      <div v-if="marquee" data-testid="canvas-marquee" class="absolute border border-accent bg-accent-subtle"
+        :style="{ left: `${marquee.x}px`, top: `${marquee.y}px`, width: `${marquee.w}px`, height: `${marquee.h}px` }" />
     </div>
 
     <!-- toolbar (Figma: floating, top-left) -->
     <div class="absolute left-2 top-2 flex items-center gap-1.5" @pointerdown.stop @dblclick.stop>
       <div class="rounded-md border border-accent-border" title="What the gizmo edits (Tab)"><Segment v-model="ui.mode" :options="modes" /></div>
       <Segment v-model="ui.view" :options="views" :title="`Front 2D board / 3D room (${shortcutLabel('v')})`" />
-      <div v-if="!ui.live" class="flex items-center gap-0.5 rounded-sm bg-surface p-0.5">
+      <div v-if="!ui.live || ui.mode === 'media'" class="flex items-center gap-0.5 rounded-sm bg-surface p-0.5">
         <IconButton v-for="t in tools" :key="t.id" :title="`${t.label} (${t.key.toUpperCase()})`" :active="ui.tool === t.id" :size="20" :data-testid="`canvas-tool-${t.id}`" @click="ui.tool = t.id">
           <component :is="t.icon" :size="12" />
         </IconButton>
@@ -359,7 +451,7 @@ const tools = [{ id: 'translate', icon: Move, key: 'w', label: 'Move' }, { id: '
       <span v-if="zoomPct !== null" class="px-1 text-sm text-fg-muted tabular" data-testid="canvas-zoom">{{ Math.round(zoomPct) }} %</span>
       <IconButton :title="`Frame all (${shortcutLabel('home')})`" :size="20" data-testid="canvas-fit" @click="engine?.frameRefs(null)"><Maximize :size="12" /></IconButton>
     </div>
-    <div v-if="ui.mode === 'media' && !ui.live && rt.primary?.kind !== 'clip'" class="pointer-events-none absolute bottom-2 left-2 text-sm text-fg-muted">Click content to transform it · Tab switches to Regions</div>
+    <div v-if="ui.mode === 'media' && rt.primary?.kind !== 'clip'" class="pointer-events-none absolute bottom-2 left-2 text-sm text-fg-muted">Click or drag content to transform it · Tab switches to Regions</div>
 
     <!-- UF0: preview / live indicators -->
     <template v-if="showPreview">
@@ -367,7 +459,7 @@ const tools = [{ id: 'translate', icon: Move, key: 'w', label: 'Move' }, { id: '
       <div data-testid="canvas-preview-badge" class="pointer-events-none absolute right-2 top-2 rounded-sm bg-warning px-2 py-1 text-sm font-strong text-black">PREVIEW · changes are not live yet</div>
     </template>
     <div v-else-if="ui.live" data-testid="canvas-live-badge" class="pointer-events-none absolute right-2 top-2 flex items-center gap-1.5 rounded-sm bg-danger-subtle px-2 py-1 text-sm font-strong text-danger">
-      <span class="size-2 rounded-full bg-danger" />LIVE OUTPUT · read-only
+      <span class="size-2 rounded-full bg-danger" />LIVE OUTPUT · media edits go on air
     </div>
 
     <!-- drop choice -->
